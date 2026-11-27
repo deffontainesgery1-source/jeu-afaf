@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le jeu de l’aménagement foncier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Plan de géomètre : calque gris-vert, encre marine, rouge des limites de périmètre, bleu nuit du canal.
+     Mise en page : plateau « bataille navale » à gauche avec ses jauges, carnet de la commission à droite. */
+  --paper:#e9eeea;
+  --sheet:#fbfcfa;
+  --ink:#17223a;
+  --muted:#5b6676;
+  --rule:#cdd4cf;
+  --accent:#c8332b;
+  --canal:#1d3557;
+  --ok:#2c8a4b; --warn:#a86e08; --bad:#c8332b;
+  --f-display:"Barlow Condensed","Arial Narrow",sans-serif;
+  --f-body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --cell:36px;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid #2a6fb0;outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;padding:14px 24px 12px;background:var(--sheet);border-bottom:2px solid var(--ink)}
+.brand h1{margin:0;font:700 30px/.95 var(--f-display);text-transform:uppercase;letter-spacing:.01em}
+.brand p{margin:5px 0 0;font:500 12px/1.3 var(--f-mono);color:var(--muted)}
+.who{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:500 12.5px var(--f-mono);color:var(--muted)}
+.who b{font:700 18px/1 var(--f-display);color:var(--ink);text-transform:uppercase}
+.status{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;font:600 11.5px/1.4 var(--f-mono);background:#e2e7ee;color:var(--muted)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.status.on{background:#dcefe2;color:var(--ok)}
+.status.off{background:#f7dcda;color:var(--bad)}
+
+.stepper{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;padding:10px 24px;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.step{display:flex;flex-direction:column;gap:2px;min-width:86px;padding:5px 10px 6px;border:1.5px solid var(--rule);border-radius:3px;background:var(--sheet)}
+.step .n{font:700 18px/1 var(--f-display)}
+.step .l{font:500 10.5px/1.1 var(--f-mono);color:var(--muted)}
+.step.done{opacity:.5}
+.step.done .n::after{content:" ✓";font-size:14px}
+.step.now{background:var(--ink);border-color:var(--ink);color:#fff}
+.step.now .l{color:#c9d3e6}
+.step.next{opacity:.45;border-style:dashed}
+.tourbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:0 24px;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.tstep{padding:10px 12px 8px;border-bottom:3px solid transparent;font:600 14px/1 var(--f-body);color:#9aa3ae}
+.tstep b{font:600 12px var(--f-mono);margin-right:6px}
+.tstep.done{color:var(--muted)}
+.tstep.done::after{content:" ✓"}
+.tstep.now{color:var(--ink);border-bottom-color:var(--accent)}
+.tourbar .spacer{flex:1}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:16px 24px;align-items:start}
+@media (max-width:1180px){.layout{grid-template-columns:1fr}}
+.col{min-width:0;display:flex;flex-direction:column;gap:10px}
+.cartouche{display:flex;flex-wrap:wrap;border:1.5px solid var(--ink);background:var(--sheet)}
+.cartouche > div{padding:6px 14px 7px;border-right:1px solid var(--rule);display:flex;flex-direction:column;gap:2px}
+.cartouche small{font:500 10.5px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.cartouche strong{font:700 20px/1.1 var(--f-display);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font:600 11px/1.6 var(--f-mono);white-space:nowrap}
+.pill.ok{background:#dcefe2;color:var(--ok)}
+.pill.bad{background:#f7dcda;color:var(--bad)}
+.pill.warn{background:#f5e8cc;color:var(--warn)}
+.pill.neutral{background:#e2e7ee;color:var(--muted)}
+.viewbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.viewbar .lbl{font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:6px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:3px;overflow:hidden;background:var(--sheet)}
+.seg button{border:0;background:none;padding:5px 12px;font:600 12.5px/1.2 var(--f-body)}
+.seg button+button{border-left:1px solid var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.seg button:disabled{opacity:.4}
+.toggle{display:inline-flex;align-items:center;gap:7px;font:600 12.5px var(--f-body)}
+.toggle input{width:16px;height:16px;accent-color:var(--ink)}
+
+.boardbox{background:var(--sheet);border:1.5px solid var(--ink);padding:8px 12px 12px;overflow-x:auto}
+.board{display:grid;grid-template-columns:24px repeat(var(--ncols,23),var(--cell));grid-template-rows:24px 18px repeat(9,var(--cell));width:max-content;user-select:none;-webkit-user-select:none;touch-action:none}
+.zone{grid-row:1;display:flex;align-items:baseline;justify-content:center;gap:6px;padding-top:3px;font:700 13px/1 var(--f-display);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zone span{font:500 10px var(--f-mono);color:var(--muted);text-transform:none;letter-spacing:0}
+.zone.inactive{color:#8a94a2}
+.ax{display:grid;place-items:center;font:500 10.5px/1 var(--f-mono);color:#8a94a2}
+.cell{position:relative;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:600 10px/1 var(--f-mono);cursor:crosshair}
+.cell .lab{position:relative;z-index:1}
+.cell .ic{position:absolute;inset:0;display:grid;place-items:center;z-index:1;pointer-events:none}
+.cell .ic svg{width:56%;height:56%;display:block}
+.cell.cb .ic svg{width:34%;height:34%;position:absolute;left:3px;top:3px}
+.cell .q{position:absolute;right:3px;bottom:2px;font:600 8.5px/1 var(--f-mono);opacity:.7;z-index:1}
+.cell .lk{position:absolute;right:2px;top:2px;width:9px;height:10px;z-index:2}
+.cell .lk svg{width:100%;height:100%;display:block}
+.cell .ab{position:absolute;right:1px;top:1px;font:700 7.5px/1 var(--f-mono);background:#2f8f3a;color:#fff;border-radius:2px;padding:1.5px 2px;z-index:2}
+.cell .sf{position:absolute;left:2px;bottom:2px;width:7px;height:7px;border-radius:50%;background:#F07800;box-shadow:0 0 0 1px var(--ink);z-index:2}
+.cell::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;border:0 solid var(--accent);border-width:var(--pt,0) var(--pr,0) var(--pb,0) var(--pl,0)}
+.cell.out{filter:saturate(.35) brightness(1.12)}
+.cell.out::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(251,252,250,.45) 0 4px,rgba(23,34,58,.14) 4px 5px)}
+.cell.bois::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 30% 35%,rgba(10,40,15,.35) 0 2px,transparent 2.5px) 0 0/9px 9px}
+.cell.empr::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(29,53,87,.55) 0 3px,transparent 3px 7px)}
+.cell.canal::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(170deg,transparent 0 5px,rgba(255,255,255,.18) 5px 6.5px)}
+.cell.blank{color:#b4bcc6}
+.cell.siege{box-shadow:inset 0 0 0 3px rgba(255,255,255,.75)!important}
+.cell.depot{background-image:radial-gradient(circle,rgba(255,255,255,.35) 1.2px,transparent 1.6px)!important;background-size:6px 6px!important}
+.cell.lockd{cursor:not-allowed}
+.pstat{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:10px 12px;border:1.5px dashed var(--ink);background:#fff}
+.pstat.ok{border-style:solid;border-color:var(--ok);background:#edf8f0}
+.pstat.wait{border-color:#a86e08;background:#fff7e0}
+.pstat.no{border-color:var(--bad);background:#fdf0ef}
+.cell.dim{opacity:.18}
+.cell.hint{z-index:5;outline:3px solid #ffb000;outline-offset:-3px;animation:pulse 1.2s ease-in-out infinite}
+.cell.prev{outline:2px dashed var(--ink);outline-offset:-3px;z-index:4}
+@keyframes pulse{50%{outline-color:#c8332b}}
+@media (prefers-reduced-motion:reduce){.cell.hint{animation:none}}
+.cell:hover{filter:brightness(1.07)}
+.hoverinfo{min-height:20px;font:500 12px/1.45 var(--f-mono);color:var(--muted)}
+.hoverinfo .flash{color:var(--bad);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 3px;border:1px solid var(--rule);background:var(--sheet);border-radius:99px;font:500 12px/1.4 var(--f-body)}
+.chip i{min-width:22px;height:17px;padding:0 3px;border-radius:99px;background:var(--c);color:var(--fc);font:600 9px/17px var(--f-mono);text-align:center;font-style:normal}
+
+.gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 14px;background:var(--sheet);border:1.5px solid var(--ink);border-top:0;padding:10px 12px 12px;margin-top:-10px}
+.gauges h4{grid-column:1/-1;margin:0;font:600 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.gauge{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center}
+.gauge .sw{width:14px;height:14px;border-radius:3px;background:var(--c);grid-row:span 2}
+.gauge .t{display:flex;justify-content:space-between;gap:6px;font-size:13px;font-weight:600}
+.gauge .t small{font:500 11.5px var(--f-mono);color:var(--muted);font-weight:500}
+.gauge .t small.ok{color:var(--ok)} .gauge .t small.bad{color:var(--bad)}
+.track{position:relative;height:12px;border-radius:2px;overflow:hidden;border:1px solid rgba(23,34,58,.25)}
+.track{background:#f1f3f1!important}
+.track .app{position:absolute;left:0;top:0;bottom:0;background:var(--c);opacity:.22}
+.track .pre{position:absolute;top:0;bottom:0;background:#111}
+.track .tol{position:absolute;top:0;bottom:0;background:rgba(44,138,75,.25)}
+.track .fill{position:absolute;left:0;top:0;bottom:0;background:var(--c)}
+.track .mk{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+
+.panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--sheet);border:1.5px solid var(--ink);padding:14px 16px}
+.eyebrow{font:600 11px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.card h2{margin:6px 0 8px;font:700 26px/1 var(--f-display);text-transform:uppercase;text-wrap:balance}
+.card h3{margin:0 0 6px;font:700 17px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+.card p{margin:0 0 8px;max-width:65ch}
+.card p:last-child{margin-bottom:0}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 10px}
+.tag{font:500 11.5px/1.3 var(--f-mono);border:1px solid var(--rule);padding:2px 7px;border-radius:2px;background:var(--paper)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.toolnote{font-size:12.5px;color:var(--muted);margin:4px 0 0}
+.btn{border:1.5px solid var(--ink);background:var(--sheet);padding:6px 11px;border-radius:3px;font:600 13px/1.2 var(--f-body)}
+.btn:hover{background:#e8edf3}
+.btn.primary{background:var(--ink);color:#fff}
+.btn.primary:hover{background:#2b3a5c}
+.btn.big{padding:10px 16px;font-size:15px}
+.btn.tool[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:4px 9px;font-size:12px;border-width:1px}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn:disabled{opacity:.45}
+.pickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pick{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--rule);background:#fff;padding:5px 10px 5px 5px;border-radius:4px;font:600 13px/1.2 var(--f-body)}
+.pick i{width:18px;height:18px;border-radius:3px;background:var(--c);color:var(--fc);font:600 8.5px/18px var(--f-mono);text-align:center;font-style:normal}
+.pick[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--c)}
+ol.steps,ul.qs{margin:4px 0 0;padding-left:20px}
+ol.steps li,ul.qs li{margin:4px 0}
+.law{font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px;margin:0}
+.banner{border:2px solid #ffb000;background:#fff7e0;padding:10px 12px;font-size:14px}
+.banner b{display:block;font:700 12px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:#8a5a00;margin-bottom:3px}
+.banner .row{margin-top:6px}
+
+.below{padding:0 24px 24px;display:flex;flex-direction:column;gap:18px}
+.sec-title{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin-bottom:8px}
+.sec-title h2{margin:0;font:700 23px/1 var(--f-display);text-transform:uppercase}
+.sec-title p{margin:0;color:var(--muted);font-size:13.5px;max-width:90ch}
+.tablewrap{overflow-x:auto;background:var(--sheet);border:1.5px solid var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--rule);text-align:left;white-space:nowrap;vertical-align:middle}
+th{font:600 10.5px/1.25 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:#eff2f0}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.num{font:500 13px var(--f-mono)}
+td.good{color:var(--ok);font-weight:600} td.badc{color:var(--bad);font-weight:600}
+td input,.globals input{padding:3px 6px;border:1px solid #8d97a6;border-radius:2px;text-align:right;font:500 13px var(--f-mono);background:#fff;color:var(--ink)}
+td input{width:92px}
+.globals input{width:120px;font-size:14px}
+input.right{border-color:var(--ok)!important;background:#edf8f0!important}
+input.wrong{border-color:var(--bad)!important;background:#fdf0ef!important}
+.corr{font:500 12px var(--f-mono);color:var(--muted);margin-left:6px}
+.sw2{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--c);vertical-align:-1px;margin-right:7px}
+.formula{font:500 13px/1.5 var(--f-mono);background:var(--sheet);border:1px dashed var(--ink);padding:8px 12px;margin:0 0 10px}
+.globals{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end;margin:0 0 10px}
+.globals label{display:flex;flex-direction:column;gap:3px;font:500 11px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.checks li{display:flex;gap:10px;align-items:baseline;padding:8px 12px;background:var(--sheet);border:1px solid var(--rule);border-left:5px solid var(--k)}
+.checks li b{font:700 12px var(--f-mono);color:var(--k);min-width:70px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,600px),1fr));gap:18px}
+.fiches{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.fiche{background:var(--sheet);border:1px solid var(--rule);border-top:5px solid var(--c);padding:10px 12px;font-size:13.5px}
+.fiche h4{margin:0;font:700 18px/1.1 var(--f-display);text-transform:uppercase}
+.fiche .r{font:500 11px var(--f-mono);color:var(--muted);margin:2px 0 6px}
+.fiche p{margin:0 0 5px}
+.fiche .w{border-top:1px dashed var(--rule);padding-top:5px;margin:0}
+
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.team{background:var(--sheet);border:1.5px solid var(--ink);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.team.sel{box-shadow:0 0 0 3px var(--accent)}
+.team .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.team .h b{font:700 19px/1 var(--f-display);text-transform:uppercase}
+.team canvas{width:100%;height:auto;image-rendering:pixelated;border:1px solid var(--rule);background:#fff}
+.team .stats{display:flex;flex-wrap:wrap;gap:4px}
+.team .btns{display:flex;flex-wrap:wrap;gap:5px}
+.empty{padding:16px;border:1.5px dashed var(--muted);color:var(--muted);background:var(--sheet)}
+
+.landing{max-width:980px;margin:40px auto;padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.landing .card{display:flex;flex-direction:column;gap:10px}
+.landing .card h2{margin:0}
+.join{max-width:520px}
+.join input{width:100%;padding:9px 11px;border:1.5px solid var(--ink);border-radius:3px;font-size:16px;margin:6px 0 10px}
+footer{padding:14px 24px 30px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--rule);max-width:120ch}
+.modal{position:fixed;inset:0;background:rgba(23,34,58,.45);display:grid;place-items:center;z-index:50;padding:16px}
+.dialog{background:var(--sheet);border:2px solid var(--ink);max-width:640px;width:100%;padding:18px 20px;max-height:90vh;overflow:auto}
+.dialog h2{margin:0 0 8px;font:700 24px/1 var(--f-display);text-transform:uppercase}
+.dialog p{margin:0 0 10px;font-size:14px}
+.dialog textarea{width:100%;min-height:110px;font:14px/1.45 var(--f-body);padding:8px;border:1px solid #8d97a6;resize:vertical}
+.dialog .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.field{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.field input{padding:4px 6px;border:1px solid #8d97a6;font-family:var(--f-mono);text-align:right}
+@media (max-width:600px){.top,.stepper,.tourbar,.layout,.below{padding-left:16px;padding-right:16px}}
+
+.layout.one{grid-template-columns:minmax(0,980px);justify-content:center}
+.cell .eq{position:absolute;right:1px;top:1px;font:700 7.5px/1 var(--f-mono);background:#17223a;color:#fff;border-radius:2px;padding:1.5px 2px;z-index:2}
+.cell.cb .eq{display:none}
+.inset{display:inline-flex;align-items:center;gap:8px;margin-left:auto;padding:3px 6px;border:1px solid var(--rule);background:var(--sheet)}
+.inset small{font:500 10.5px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);max-width:70px;line-height:1.15}
+.inset canvas{display:block;image-rendering:pixelated;border:1px solid var(--rule)}
+.banner.alert{border-color:var(--bad);background:#fdf0ef}
+.banner.alert b{color:var(--bad)}
+.starcount{font:700 16px/1 var(--f-display);color:#8a5a00;background:#fff3c4;border:1px solid #e5c55a;padding:4px 9px;border-radius:99px}
+.award{border-color:#c79a1e;background:#fffaf0}
+.awards{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13.5px}
+.awards .star{color:#c79a1e;font-weight:700;margin-right:6px}
+.awards small{font:500 11px var(--f-mono);color:var(--muted)}
+.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:14px;max-width:640px;margin:10px auto 22px}
+.pod{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.pod .pt{font:700 20px/1.05 var(--f-display);text-transform:uppercase;overflow-wrap:anywhere}
+.pod span{font:500 12px var(--f-mono);color:var(--muted)}
+.pod .block{width:100%;background:var(--ink);color:#fff;display:grid;place-items:start center;padding-top:10px;border-radius:3px 3px 0 0}
+.pod .block span{font:700 28px/1 var(--f-display);color:#fff}
+.pod:nth-child(2) .block{background:#c79a1e}
+.pod.me .pt{color:var(--accent)}
+.rules h2{margin:0 0 8px;font:700 26px/1 var(--f-display);text-transform:uppercase}
+.rules h3{margin:14px 0 4px;font:700 17px/1.1 var(--f-display);text-transform:uppercase}
+.rules p,.rules li{font-size:14px;line-height:1.5}
+.rules ul,.rules ol{padding-left:20px;margin:4px 0}
+.dialog{max-width:720px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal" class="modal" hidden><div class="dialog" role="dialog" aria-modal="true" id="dialog"></div></div>
+
+<script>
+(function(){
+"use strict";
+/* ================= Plateau : carte du mémoire (23 × 9) + deux communes voisines (5 × 9) ================= */
+const COLS=33, ROWS=9, N=COLS*ROWS, B0=5, BW=23, HA=10, KM=0.316;
+const BASE_LET="ABCDEFGHIJKLMNOPQRSTUVW";
+const rowOf=i=>Math.floor(i/COLS), colOf=i=>i%COLS, at=(r,c)=>r*COLS+c;
+const zoneOf=i=>{const c=i%COLS;return c<B0?"O":(c<B0+BW?"C":"E");};
+const colLab=c=>c<B0?"o"+(c+1):(c<B0+BW?BASE_LET[c-B0]:"e"+(c-B0-BW+1));
+const coord=i=>{const c=colOf(i);return zoneOf(i)==="C"?colLab(c)+(rowOf(i)+1):colLab(c)+"-"+(rowOf(i)+1);};
+const NB=[];for(let i=0;i<N;i++){const r=rowOf(i),c=colOf(i),a=[];if(r>0)a.push(i-COLS);if(r<ROWS-1)a.push(i+COLS);if(c>0)a.push(i-1);if(c<COLS-1)a.push(i+1);NB.push(a);}
+const ZONES={O:{nom:"Villers-la-Plaine",court:"Villers",pos:"ouest"},C:{nom:"Bellerive",court:"Bellerive",pos:"zone d’étude · 23 × 9 cases"},E:{nom:"Saint-Rémy-des-Champs",court:"Saint-Rémy",pos:"est"}};
+const fmt=(x,d=1)=>(Math.round(x*Math.pow(10,d))/Math.pow(10,d)).toLocaleString("fr-FR",{maximumFractionDigits:d});
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]));
+const EMPTY=new Set();
+const FARMERS=["A","B","C","D","F","H"];
+const OWNERS=["A","B","C","D","F","H","SAFER"];
+const ACT={
+  A:{nom:"Monsieur A",lab:"A",color:"#E3B505",role:"Céréalier · Bellerive · 56 cases",fiche:"Ses 56 cases sont éclatées en cinq morceaux, dont deux étroites bandes isolées. Son centre d’exploitation est au sud, loin de sa grande bande du nord.",veut:"Regrouper ses morceaux autour de son centre d’exploitation, sur de grands îlots mécanisables."},
+  B:{nom:"Madame B",lab:"B",color:"#D94F70",role:"Polyculture-élevage · Bellerive · 65 cases",fiche:"La plus grande surface. Une longue bande au centre et un bloc en L à l’est ; ses vaches pâturent autour de son centre d’exploitation, à l’ouest.",veut:"Des prairies accessibles à pied autour de son centre d’exploitation ."},
+  C:{nom:"Monsieur C",lab:"C",color:"#2F6FD0",role:"Jeune agriculteur · Bellerive · 47 cases",fiche:"Une grande bande au sud, où se trouve son centre d’exploitation, et un petit bloc isolé au nord.",veut:"Regrouper ses parcelles pour gagner du temps et sécuriser son installation."},
+  D:{nom:"Monsieur D",lab:"D",color:"#3FA34D",role:"Maraîchage bio · Bellerive · 26 cases",fiche:"Toute son exploitation est certifiée en agriculture biologique : une seule bande, d’un seul tenant, à l’est de la commune, et quelques terres à Saint-Rémy.",veut:"Ne rien échanger : une terre bio cédée perd sa certification, et une nouvelle conversion prend 2 à 3 ans."},
+  F:{nom:"Monsieur E",lab:"E",color:"#8E5BC4",role:"Grandes cultures · Villers-la-Plaine · 26 cases",fiche:"Exploitant de la commune ouest. N’apparaît qu’à la manche 3.",veut:"Ne pas payer pour un canal qui ne traverse pas sa commune."},
+  H:{nom:"Madame F",lab:"F",color:"#8C5A3C",role:"Polyculture · Saint-Rémy-des-Champs · 26 cases",fiche:"Exploitante de la commune est. N’apparaît qu’à la manche 3.",veut:"Profiter de l’opération pour regrouper ses terres."},
+  SAFER:{nom:"SAFER",lab:"S",color:"#F07800",role:"Opérateur foncier · rôle joué par les équipes en manche 4",fiche:"Achète des terres à des vendeurs volontaires et les fait cultiver à titre provisoire en attendant la réattribution.",veut:"Constituer des réserves qui couvrent l’emprise du canal, puis les céder au maître d’ouvrage."},
+  MO:{nom:"Société du canal",lab:"MO",color:"#1d3557",role:"Maître d’ouvrage",fiche:"Finance l’aménagement foncier imposé par la déclaration d’utilité publique.",veut:"Obtenir la maîtrise foncière de l’emprise, vite et sans contentieux."}
+};
+const fgFor=hex=>{const n=parseInt(hex.slice(1),16);const L=(0.299*(n>>16&255)+0.587*(n>>8&255)+0.114*(n&255))/255;return L>0.6?"#17223a":"#ffffff";};
+const ICON={
+  farm:'<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
+  tree:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8 2.2 6h2L1.8 9.2h3.5V11.4h1.4V9.2h3.5L7.8 6h2z" fill="currentColor"/></svg>',
+  turbine:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 5.6V1M6 5.6l4 2.3M6 5.6 2 7.9M6 5.6v5.9" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="6" cy="5.6" r="1.1" fill="currentColor"/></svg>',
+  well:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2C4.6 3.3 3.4 4.8 3.4 6.4a2.6 2.6 0 0 0 5.2 0C8.6 4.8 7.4 3.3 6 1.2z" fill="currentColor"/><path d="M2 10.6h8" stroke="currentColor" stroke-width="1.3"/></svg>'
+};
+const VARIANTS={1:"Carte du mémoire",2:"Carte du mémoire, en miroir gauche-droite",3:"Carte du mémoire, en miroir haut-bas",4:"Carte du mémoire, retournée"};
+
+/* ================= Contenu pédagogique ================= */
+const PERIM="Toutes les cases des communes concernées sont dans le périmètre par défaut. Cliquez sur une case (ou faites glisser) pour l’exclure, recliquez pour la réinclure. Pensez aux centres d’exploitation (les bâtiments de ferme, qui ne s’échangent pas), aux bois et aux terres bio de Monsieur D. Quand votre périmètre est prêt, envoyez-le au maître du jeu.";
+const PERIM_CANAL=PERIM+" Le canal et ses dépôts restent dans le périmètre.";
+const MANCHES=[
+ {court:"Carte",titre:"La carte de départ",flags:{},kinds:["carte"],nouv:["Bellerive · 23 × 9 cases","1 case = 10 ha","4 agriculteurs propriétaires"],
+  ctx:["Bellerive est la zone d’étude : 194 cases agricoles, 9 cases de bois et 4 centres d’exploitation. Quatre agriculteurs s’y partagent les terres, en bandes et en blocs souvent éloignés de leur centre d’exploitation (la case cerclée, dans leur couleur).","Dans ce jeu, chaque agriculteur est propriétaire de toutes les terres qu’il cultive : il n’y a pas de fermage. Les bois appartiennent à d’autres propriétaires. Les centres d’exploitation sont les bâtiments de ferme : ils ne s’échangent pas et n’entrent dans aucun calcul."],
+  tours:{carte:"Observez la carte : où sont les centres d’exploitation ? Combien de morceaux chaque agriculteur cultive-t-il ?"},
+  qs:["Combien de morceaux Monsieur A cultive-t-il ? À quelle distance moyenne de son centre d’exploitation ?","Qui a le plus à gagner à un aménagement foncier ?","Monsieur D a une seule bande : a-t-il intérêt à l’opération ?"],
+  law:"Le jeu suit le Code rural et de la pêche maritime (art. L. 121-1 et suivants)."},
+ {court:"Commune",titre:"AFAF à la demande des agriculteurs",flags:{},kinds:["perim","apports","attrib","bilan"],nouv:["Bellerive seule","Pas d’ouvrage","Une seule classe de terre"],
+  ctx:["Les agriculteurs de Bellerive se plaignent de parcelles dispersées et éloignées de leur centre d’exploitation. Une commission communale d’aménagement foncier (CCAF) est constituée : élus, exploitants, propriétaires, personnes qualifiées pour la protection de la nature et représentants du département. Elle propose le mode d’aménagement et le périmètre ; le président du conseil départemental ordonne l’opération."],
+  tours:{perim:PERIM,apports:"Calculez les apports de chaque agriculteur : ce qu’il possède dans le périmètre. Sans ouvrage, ses droits sont égaux à ses apports.",attrib:"Le périmètre est vierge : redessinez le parcellaire. Choisissez un agriculteur, peignez ses nouvelles parcelles et suivez sa jauge sous la carte. Envoyez ensuite votre plan au maître du jeu."},
+  qs:["Faut-il inclure les bois dans le périmètre ? Qu’est-ce que cela change ?","Qui gagne le plus au regroupement ? Quelqu’un y perd-il ?","Pourquoi tout le monde veut-il les cases proches de son centre d’exploitation ?"],
+  law:"Principe d’équivalence (art. L. 123-4) : chaque propriétaire reçoit une superficie équivalente, en valeur de productivité réelle, à celle de ses apports, déduction faite des surfaces nécessaires aux ouvrages collectifs. La jurisprudence admet un écart d’environ 1 % en valeur. Par nature de culture, la commission départementale peut fixer des tolérances, sans dépasser 20 % de la valeur des apports de chaque propriétaire."},
+ {court:"Canal",titre:"Un canal traverse la commune",flags:{emprise:true},kinds:["perim","apports","attrib","bilan"],nouv:["Canal : 9 cases","Dépôts : 2 cases","Inclusion d’emprise"],
+  ctx:["Le canal est déclaré d’utilité publique. Son tracé est imposé à tous : une colonne de 9 cases en bleu nuit, plus 2 cases de dépôt de matériaux. Comme il compromet la structure des exploitations, la DUP oblige le maître d’ouvrage à remédier aux dommages en finançant un aménagement foncier.","La commission choisit l’inclusion d’emprise : les cases de l’ouvrage sont prélevées sur l’ensemble des propriétaires du périmètre, moyennant indemnité, au lieu d’être expropriées aux seuls propriétaires concernés."],
+  tours:{perim:PERIM_CANAL,apports:"Calculez la valeur de l’emprise, le taux de prélèvement, puis les droits de chacun. Comparez le taux au seuil d’un vingtième (5 %).",attrib:"Le périmètre est vierge : réattribuez hors de l’emprise. Le canal coupe la commune : de quel côté chaque agriculteur se regroupe-t-il ?"},
+  qs:["Avec l’exclusion d’emprise, seuls les propriétaires sous le canal perdent des surfaces. Pourquoi préférer l’inclusion ?","Le prélèvement dépasse-t-il un vingtième ? Que faire s’il est trop lourd pour chacun ?","Comment l’effet de coupure du canal change-t-il les regroupements ?"],
+  law:"Art. L. 123-24 à L. 123-26 et R. 123-30 et s. : la DUP propose soit d’exclure l’emprise du périmètre (acquisition amiable ou expropriation), soit de la prélever, moyennant indemnité, sur la totalité des terrains compris dans le périmètre."},
+ {court:"Intercommunal",titre:"Un périmètre intercommunal",flags:{emprise:true,sides:true},kinds:["perim","apports","attrib","bilan"],nouv:["Bellerive + 2 communes","Monsieur E et Madame F","Prélèvement dilué"],
+  ctx:["Le prélèvement dépassait un vingtième : il pesait trop lourd sur chaque propriétaire de Bellerive. Le périmètre est donc étendu au-delà de la zone perturbée par l’ouvrage, à Villers-la-Plaine (ouest) et à Saint-Rémy-des-Champs (est). Une commission intercommunale (CIAF) est constituée.","Les deux communes apparaissent sur la carte. Monsieur E et Madame F entrent dans le jeu ; Monsieur A, Madame B, Monsieur C et Monsieur D y possèdent aussi des terres."],
+  tours:{perim:PERIM_CANAL,apports:"Recalculez : le même canal est désormais prélevé sur beaucoup plus de propriétaires. Comparez le taux et le prélèvement de chacun avec la manche 2.",attrib:"Le périmètre est vierge : profitez des échanges entre communes pour regrouper chacun près de son centre d’exploitation."},
+  qs:["De combien le prélèvement de Madame B a-t-il baissé par rapport à la manche 2 ?","Est-il juste que des propriétaires éloignés du canal contribuent ?","Un plus grand périmètre facilite-t-il la négociation ou la complique-t-il ?"],
+  law:"Le périmètre peut être étendu au-delà de la zone perturbée par l’ouvrage, avec l’accord du maître d’ouvrage (accord du préfet quand il s’agit de l’État ou de ses concessionnaires)."},
+ {court:"SAFER",titre:"Vous êtes la SAFER",flags:{emprise:true,sides:true,safer:true},kinds:["perim","safer","apports","attrib","bilan"],nouv:["Vous jouez la SAFER","Réserves sous l’emprise","Prélèvement réduit"],
+  ctx:["Avant la réattribution, la SAFER achète des terres à des vendeurs volontaires et les fait cultiver à titre provisoire. Dans cette manche, c’est votre équipe qui joue la SAFER : vous choisissez les parcelles à acheter pour constituer des réserves.","Lors de la nouvelle distribution, ces réserves sont attribuées sous l’emprise du canal, puis cédées au maître d’ouvrage. Le prélèvement sur les autres propriétaires diminue d’autant, voire disparaît. Pour le canal Seine-Nord Europe, la SAFER Hauts-de-France a constitué une telle réserve."],
+  tours:{perim:PERIM_CANAL,safer:"Vous êtes la SAFER. Cliquez sur les parcelles à acheter (point orange) pour constituer vos réserves, puis envoyez-les au maître du jeu. À vous de choisir : des réserves qui couvrent toute l’emprise du canal, ou seulement une partie. Pensez aux vendeurs : qui perd des terres cultivées ?",apports:"Les réserves de la SAFER couvrent d’abord l’emprise ; seul le reste est prélevé sur les autres propriétaires. Les vendeurs apportent moins : ils ont vendu.",attrib:"Le périmètre est vierge. Vos réserves sont déjà sous le canal : redistribuez tout le reste."},
+  qs:["Qui perd dans ce montage ? Les vendeurs ? Les autres agriculteurs ?","Fluidifier la maîtrise foncière : pour qui ? Le maître d’ouvrage, les agriculteurs ?","Que se passe-t-il si les réserves sont inférieures aux besoins ?"],
+  law:"Quand la SAFER, les collectivités ou l’État apportent des terrains dans le périmètre, l’assiette de l’ouvrage peut être constituée en tout ou partie par leurs apports. Le maître d’ouvrage contribue au financement du stockage foncier assuré par la SAFER."}
+];
+const KIND={carte:{l:"Découverte de la carte"},perim:{l:"Périmètre"},safer:{l:"Réserves SAFER"},apports:{l:"Apports"},attrib:{l:"Nouvelles parcelles"},bilan:{l:"Bilan"}};
+const BILAN="Comparez avant et après : îlots, distance au centre d’exploitation, équivalence. Chaque écart s’explique par une contrainte ou par l’intérêt d’un acteur : retrouvez lequel.";
+const EOL_TIP="Rappel de la commission : gardez chaque éolienne et chaque puits d’irrigation chez son propriétaire actuel. C’est ce qui lui permet de continuer à toucher ses indemnités et de garder son équipement.";
+const flags=m=>MANCHES[m].flags;
+const LASTM=MANCHES.length-1;
+const kinds=m=>MANCHES[m].kinds;
+const kindOf=(m,t)=>kinds(m)[Math.min(t,kinds(m).length-1)];
+const visCols=m=>{const a=[];const all=m>=1&&flags(m).sides;for(let c=0;c<COLS;c++)if(all||(c>=B0&&c<B0+BW))a.push(c);return a;};
+const visible=(m,i)=>zoneOf(i)==="C"||(m>=1&&!!flags(m).sides);
+const STEP_LAB={perim:"le périmètre",safer:"les réserves SAFER",attrib:"les nouvelles parcelles"};
+
+/* ================= Carte ================= */
+function memoirCell(r,c){
+  if(r<=2){if(c<=2)return["B",null];if(c===3)return["T","A"];if(c<=6)return["T","C"];if(c<=19)return["T","A"];return["T","D"];}
+  if(r<=5){if(c<=12)return["T","B"];if(c===13)return["T","A"];if(c<=19)return["T","B"];return["T","D"];}
+  if(c<=2)return["T","A"];if(c<=15)return["T","C"];if(c===16)return["T","A"];if(c<=19)return["T","B"];return["T","D"];
+}
+function generateMap(variant){
+  const v=VARIANTS[variant]?variant:1,fh=v===2||v===4,fv=v===3||v===4;
+  const tr=(r,c)=>at(fv?ROWS-1-r:r,B0+(fh?BW-1-c:c));
+  const cells=[];for(let i=0;i<N;i++)cells.push({n:"T",o:null});
+  for(let r=0;r<ROWS;r++)for(let c=0;c<BW;c++){const [n,o]=memoirCell(r,c);const i=tr(r,c);cells[i].n=n;cells[i].o=o;}
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<5;c++){const i=at(r,c);cells[i].o=c<=2?"F":(r<=2?"A":"B");}
+    for(let c=0;c<5;c++){const i=at(r,B0+BW+c);cells[i].o=c>=2?"H":(r<=5?"C":"D");}
+  }
+  const sieges={A:tr(7,16),B:tr(4,1),C:tr(7,10),D:tr(1,21),F:at(4,1),H:at(4,B0+BW+3)};
+  for(const k in sieges){cells[sieges[k]].n="S";cells[sieges[k]].o=k;}
+  const bio=null;
+  const canal=[];for(let r=0;r<ROWS;r++)canal.push(tr(r,13));
+  const depots=[tr(0,14),tr(1,14)];
+  const eol=[tr(1,9),tr(2,5),tr(2,16)],wells=[tr(7,5),tr(4,17)];
+  return {seed:v,cells,canal,depots,eol,wells,sieges,bio};
+}
+function rng(seed){let a=seed>>>0;return function(){a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makeG(variant,params){
+  const g=generateMap(variant);
+  g.params=Object.assign({},DEF_PARAMS,params||{});
+  g.empSet=new Set(g.canal.concat(g.depots));g.canalSet=new Set(g.canal);g.depotSet=new Set(g.depots);
+  g.eolSet=new Set(g.eol);g.wellSet=new Set(g.wells);g.equipSet=new Set(g.eol.concat(g.wells));
+  g.safer=saferDefault(g);g.saferSet=new Set(g.safer);
+  return g;
+}
+function val(G,m,i){const c=G.cells[i];if(c.n==="B"||c.n==="S")return 0;return flags(m).qual?(rowOf(i)<4?G.params.c1:G.params.c2):100;}
+function distTo(G,i,o){const s=G.sieges[o];if(s==null){const c=G.canal[4];return Math.abs(rowOf(c)-rowOf(i))+Math.abs(colOf(c)-colOf(i));}return Math.abs(rowOf(s)-rowOf(i))+Math.abs(colOf(s)-colOf(i));}
+function empValue(G,m){let e=0;G.canal.concat(G.depots).forEach(i=>{e+=val(G,m,i);});return e;}
+function saferBuyable(G,m,T,i){const c=G.cells[i];return visible(m,i)&&T.perim[i]&&c.n==="T"&&!isBio(G,i)&&!G.equipSet.has(i);}
+function saferDefault(G){
+  const plan=[["C",6],["A",5]];
+  const out=[];
+  for(const [o,n] of plan){
+    const c=[];for(let i=0;i<N;i++){const x=G.cells[i];if(zoneOf(i)==="C"&&x.n==="T"&&x.o===o&&!G.empSet.has(i)&&!G.equipSet.has(i))c.push(i);}
+    c.sort((a,b)=>distTo(G,b,o)-distTo(G,a,o)||a-b);c.slice(0,n).forEach(i=>out.push(i));
+  }
+  return out;
+}
+
+/* ================= Règles et calculs ================= */
+const DEF_PARAMS={tol:1,seuil:5,c1:100,c2:70};
+const isEmp=(G,m,i)=>m>=2&&G.empSet.has(i);
+const isBio=(G,i)=>G.cells[i].o==="D"&&G.cells[i].n!=="S"&&G.cells[i].n!=="B";
+const noCalc=(G,i)=>G.cells[i].n==="B"||G.cells[i].n==="S";
+function cleanPerim(G,p){const q=p.slice();for(let i=0;i<N;i++){const n=G.cells[i].n;if(n==="B"||n==="S"||isBio(G,i))q[i]=false;}return q;}
+function defaultPerim(G,m){const p=new Array(N);for(let i=0;i<N;i++)p[i]=visible(m,i);return p;}
+function perimEditable(G,m,i){if(!visible(m,i))return "hidden";if(isEmp(G,m,i))return "L’emprise du canal et ses dépôts sont imposés : ils restent dans le périmètre.";return null;}
+function attributable(G,m,T,i){return T.perim[i]&&visible(m,i)&&!noCalc(G,i)&&!isEmp(G,m,i);}
+function saferSetOf(G,m,T){if(!flags(m).safer)return EMPTY;if(T&&T.sf){const s=new Set();for(let i=0;i<N;i++)if(T.sf[i])s.add(i);return s;}return G.saferSet;}
+function forbiddenIn(G,m,T){const r={bois:[],centres:[],bio:[]};for(let i=0;i<N;i++){if(!visible(m,i)||!T.perim[i])continue;const n=G.cells[i].n;if(n==="B")r.bois.push(i);else if(n==="S")r.centres.push(i);else if(isBio(G,i))r.bio.push(i);}return r;}
+function forbiddenText(f){const p=[];if(f.centres.length)p.push(`${f.centres.length} centre${f.centres.length>1?"s":""} d’exploitation (${f.centres.map(coord).join(", ")})`);if(f.bois.length)p.push(`${f.bois.length} case${f.bois.length>1?"s":""} de bois`);if(f.bio.length)p.push(`${f.bio.length} case${f.bio.length>1?"s":""} bio de ${ACT.D.nom}`);return p.join(", ");}
+function compute(G,m,T){
+  const F=flags(m),cells=G.cells,saf=saferSetOf(G,m,T);
+  const ap=i=>saf.has(i)?"SAFER":cells[i].o;
+  const own={};const W=o=>own[o]||(own[o]={v:0,n:0,d:0,av:0,an:0});
+  let Vtot=0,Eval=0,nP=0,nE=0,nBoisP=0,slots=0,unassigned=0;
+  for(let i=0;i<N;i++){
+    if(!T.perim[i]||!visible(m,i))continue;const c=cells[i];
+    if(c.n==="B"){nBoisP++;continue;}if(c.n==="S")continue;
+    const o=ap(i),v=val(G,m,i);nP++;Vtot+=v;
+    if(isEmp(G,m,i)){Eval+=v;nE++;}
+    const w=W(o);w.v+=v;w.n++;
+  }
+  const Sv=own.SAFER?own.SAFER.v:0;let absorbed=0,tau;
+  if(F.safer&&Sv>0){absorbed=Math.min(Sv,Eval);const base=Vtot-Sv;tau=base>0?(Eval-absorbed)/base:0;}
+  else tau=Vtot>0?Eval/Vtot:0;
+  for(const o in own)own[o].d=o==="SAFER"?Sv-absorbed:own[o].v*(1-tau);
+  for(let i=0;i<N;i++){
+    if(!attributable(G,m,T,i))continue;slots++;
+    const a=T.attr?T.attr[i]:null;if(!a){unassigned++;continue;}
+    const w=W(a);w.av+=val(G,m,i);w.an++;
+  }
+  let eqOk=0,eqN=0;const fails=[];
+  for(const o in own){
+    const w=own[o];w.ecart=w.d>0?(w.av-w.d)/w.d:(w.av>0?1:0);w.tolPts=tolPts(G,m,w.d);
+    w.ok=w.d>0?Math.abs(w.av-w.d)<=w.tolPts+1e-9:w.av===0;
+    if(w.v>0||w.av>0){eqN++;if(w.ok)eqOk++;else fails.push(o);}
+  }
+  const bio=[];for(let i=0;i<N;i++){if(!isBio(G,i)||!T.perim[i]||!visible(m,i))continue;const a=T.attr?T.attr[i]:null;bio.push({i,ok:a===cells[i].o,empty:!a});}
+  const equip=[];if(F.eol)for(const i of G.eol.concat(G.wells)){if(!T.perim[i]||!visible(m,i))continue;const a=T.attr?T.attr[i]:null;equip.push({i,kind:G.eolSet.has(i)?"éolienne":"puits",ok:a===cells[i].o,empty:!a,o:cells[i].o});}
+  return {F,ap,own,Vtot,Eval,nP,nE,nBoisP,Sv,absorbed,tau,slots,unassigned,eqOk,eqN,fails,bio,equip};
+}
+function tolPts(G,m,d){const half=(flags(m).qual?Math.min(G.params.c1,G.params.c2):100)/2;return Math.max(d*G.params.tol/100,half);}
+function farmArr(G,m,T,after){
+  const a=new Array(N).fill(null);
+  for(let i=0;i<N;i++){
+    if(!visible(m,i))continue;const c=G.cells[i];if(c.n==="B")continue;
+    if(c.n==="S"||!after||!T||!T.perim[i]){a[i]=c.o;continue;}
+    if(isEmp(G,m,i))continue;
+    const x=T.attr?T.attr[i]:null;a[i]=FARMERS.indexOf(x)>=0?x:null;
+  }
+  return a;
+}
+function islandStats(G,arr,k){
+  const seen=new Uint8Array(N);let il=0,n=0,dsum=0;
+  for(let i=0;i<N;i++){
+    if(arr[i]!==k)continue;if(G.cells[i].n!=="S"){n++;dsum+=distTo(G,i,k);}
+    if(seen[i])continue;il++;const st=[i];seen[i]=1;
+    while(st.length){const j=st.pop();for(const nb of NB[j])if(!seen[nb]&&arr[nb]===k){seen[nb]=1;st.push(nb);}}
+  }
+  return {n,il,dist:n?dsum/n:0};
+}
+
+/* ================= Meilleure solution =================
+   Critères, dans l'ordre : équivalence légale ; le moins d'îlots par agriculteur ; ses parcelles du même côté
+   du canal que son centre d'exploitation ; au plus près de ce centre ; des formes simples (le moins de côtés). */
+const SOL_CACHE=new Map();
+const SOL_CRITERES="Meilleure solution selon les critères : le moins d’îlots possible pour chaque agriculteur, du côté du canal où se trouve son centre d’exploitation, au plus près de ce centre, avec des parcelles aux formes les plus simples (le moins de côtés). D’autres solutions restent possibles.";
+function autoSolve(G,m,T){
+  const sf=T.sf?T.sf.map(x=>x?1:0).join(""):"d";
+  const key=[G.seed,m,JSON.stringify(G.params),encPerim(T.perim),sf].join("|");
+  if(SOL_CACHE.has(key))return SOL_CACHE.get(key).slice();
+  let best=null;for(const sd of [7919,104729]){const r=solveCore(G,m,T,sd);if(!best||r.score<best.score)best=r;}
+  if(SOL_CACHE.size>40)SOL_CACHE.clear();SOL_CACHE.set(key,best.A);return best.A.slice();
+}
+function sideOf(G,m,i){if(m<2)return 0;const cc=colOf(G.canal[0]),c=colOf(i);return c<cc?-1:(c>cc?1:0);}
+function solveCore(G,m,T,sd){
+  const C=compute(G,m,Object.assign({},T,{attr:null})),R=rng(sd+m*31+G.seed);
+  const full=new Array(N).fill(null),A=new Array(N).fill(null),free=[],isFree=new Uint8Array(N);
+  for(let i=0;i<N;i++){
+    if(!visible(m,i))continue;const c=G.cells[i];
+    if(c.n==="B"){full[i]="#B";continue;}
+    if(c.n==="S"){full[i]=c.o;continue;}
+    if(!T.perim[i]){full[i]=c.o;continue;}
+    if(isEmp(G,m,i)){full[i]="#E";continue;}
+    const keep=isBio(G,i)||(m>=1&&flags(m).eol&&G.equipSet.has(i));
+    if(keep){full[i]=C.ap(i);A[i]=full[i];continue;}
+    free.push(i);isFree[i]=1;
+  }
+  const need={};for(const o in C.own){const w=C.own[o];if(w.d>0)need[o]=w.d;}
+  for(let i=0;i<N;i++)if(A[i]&&need[A[i]]!=null)need[A[i]]-=val(G,m,i);
+  const owners=Object.keys(need);
+  const homeSide={};owners.forEach(o=>{homeSide[o]=G.sieges[o]!=null?sideOf(G,m,G.sieges[o]):null;});
+  const wrong=(i,o)=>homeSide[o]!=null&&homeSide[o]!==0&&sideOf(G,m,i)!==0&&sideOf(G,m,i)!==homeSide[o]?1:0;
+  const nbOwn=(i,o)=>{let k=0;for(const j of NB[i])if(full[j]===o)k++;return k;};
+  // 1) croissance compacte depuis chaque centre d'exploitation, du bon côté du canal
+  let left=free.length,guard=0;
+  while(left>0&&guard++<5000){
+    const active=owners.filter(o=>need[o]>1e-6);if(!active.length)break;
+    active.sort((a,b)=>need[b]/(C.own[b].d||1)-need[a]/(C.own[a].d||1));
+    const o=active[0];let best=-1,bs=1e9;
+    for(const i of free){if(!isFree[i])continue;const k=nbOwn(i,o);if(!k)continue;const sc=distTo(G,i,o)+30*wrong(i,o)-2.5*k+R()*0.01;if(sc<bs){bs=sc;best=i;}}
+    if(best<0){for(const i of free){if(!isFree[i])continue;const sc=distTo(G,i,o)+30*wrong(i,o)+R()*0.01;if(sc<bs){bs=sc;best=i;}}}
+    if(best<0)break;const v=val(G,m,best);if(need[o]<v*0.5){need[o]=0;continue;}
+    isFree[best]=0;left--;full[best]=o;A[best]=o;need[o]-=v;
+  }
+  for(const i of free)if(isFree[i]){let bo=null,bn=-1e9;for(const o of owners){const sc=need[o]+nbOwn(i,o)*10;if(sc>bn){bn=sc;bo=o;}}isFree[i]=0;full[i]=bo;A[i]=bo;if(bo)need[bo]-=val(G,m,i);}
+  // 2) recuit simulé sur des échanges de cases (coûts mis à jour localement)
+  const inO=(r,c,o)=>r>=0&&r<ROWS&&c>=0&&c<COLS&&full[r*COLS+c]===o?1:0;
+  const cornerAt=(r,c,o)=>{const a=inO(r-1,c-1,o),b=inO(r-1,c,o),x=inO(r,c-1,o),d=inO(r,c,o),n=a+b+x+d;return (n===1||n===3)?1:(n===2&&a===d?2:0);};
+  const localCP=(i,o)=>{const r=rowOf(i),c=colOf(i);let k=cornerAt(r,c,o)+cornerAt(r,c+1,o)+cornerAt(r+1,c,o)+cornerAt(r+1,c+1,o);
+    const me=full[i]===o?1:0;let p=0;
+    p+=r===0?me:(me^(full[i-COLS]===o?1:0));p+=r===ROWS-1?me:(me^(full[i+COLS]===o?1:0));
+    p+=c===0?me:(me^(full[i-1]===o?1:0));p+=c===COLS-1?me:(me^(full[i+1]===o?1:0));return [k,p];};
+  const islands=o=>{const seen=new Uint8Array(N);let il=0;for(let i=0;i<N;i++){if(full[i]!==o||seen[i])continue;il++;const st=[i];seen[i]=1;while(st.length){const j=st.pop();for(const nb of NB[j])if(!seen[nb]&&full[nb]===o){seen[nb]=1;st.push(nb);}}}return il;};
+  const comp={};
+  owners.forEach(o=>{let k=0,p=0,dist=0,wr=0;for(let r=0;r<=ROWS;r++)for(let c=0;c<=COLS;c++)k+=cornerAt(r,c,o);
+    for(let i=0;i<N;i++){if(full[i]!==o)continue;const r=rowOf(i),c=colOf(i);p+=(r===0||full[i-COLS]!==o)+(r===ROWS-1||full[i+COLS]!==o)+(c===0||full[i-1]!==o)+(c===COLS-1||full[i+1]!==o);if(G.cells[i].n!=="S"){dist+=distTo(G,i,o);wr+=wrong(i,o);}}
+    comp[o]={il:islands(o),k,p,dist,wr};});
+  const costOf=c=>c.il*1000+c.wr*150+c.k*18+c.p*2+c.dist;
+  const av={},d={},tp={};owners.forEach(o=>{av[o]=0;d[o]=C.own[o].d;tp[o]=tolPts(G,m,d[o]);});
+  for(let i=0;i<N;i++)if(A[i]&&av[A[i]]!=null)av[A[i]]+=val(G,m,i);
+  const dev=o=>Math.max(0,Math.abs(av[o]-d[o])-tp[o]);
+  const J=o=>costOf(comp[o])+100000*dev(o);
+  const setCell=(i,to)=>{const from=full[i];if(from===to)return;
+    const fa=localCP(i,from),fb=localCP(i,to);full[i]=to;const ta=localCP(i,from),tb=localCP(i,to);
+    const v=val(G,m,i);
+    comp[from].k+=ta[0]-fa[0];comp[from].p+=ta[1]-fa[1];comp[from].dist-=distTo(G,i,from);comp[from].wr-=wrong(i,from);av[from]-=v;
+    comp[to].k+=tb[0]-fb[0];comp[to].p+=tb[1]-fb[1];comp[to].dist+=distTo(G,i,to);comp[to].wr+=wrong(i,to);av[to]+=v;};
+  const movable=free.slice(),isMov=new Uint8Array(N);movable.forEach(i=>{isMov[i]=1;});
+  let cur=owners.reduce((t,o)=>t+J(o),0),bestScore=cur,bestA=A.slice();
+  const ITER=150000;
+  for(let it=0;it<ITER&&movable.length;it++){
+    const temp=300*Math.pow(0.05/300,it/ITER);
+    const i=movable[Math.floor(R()*movable.length)],a=full[i];if(!comp[a])continue;
+    const nbs=NB[i].filter(x=>isMov[x]&&full[x]!==a&&comp[full[x]]);
+    const r=R();let j=-1,b;
+    if(nbs.length&&r<0.3){b=full[nbs[Math.floor(R()*nbs.length)]];}
+    else if(nbs.length&&r<0.85){b=full[nbs[Math.floor(R()*nbs.length)]];let tries=0;do{j=movable[Math.floor(R()*movable.length)];}while(full[j]!==b&&++tries<40);if(full[j]!==b)continue;}
+    else{j=movable[Math.floor(R()*movable.length)];b=full[j];if(b===a||!comp[b])continue;}
+    const before=J(a)+J(b),sa=Object.assign({},comp[a]),sb=Object.assign({},comp[b]);
+    setCell(i,b);if(j>=0)setCell(j,a);comp[a].il=islands(a);comp[b].il=islands(b);
+    const delta=J(a)+J(b)-before;
+    if(delta<=0||R()<Math.exp(-delta/temp)){A[i]=b;if(j>=0)A[j]=a;cur+=delta;if(cur<bestScore-1e-9){bestScore=cur;bestA=A.slice();}}
+    else{if(j>=0)setCell(j,b);setCell(i,a);comp[a]=sa;comp[b]=sb;}
+  }
+  return {A:bestA,score:bestScore};
+}
+/* ================= Calculs du tour « apports » ================= */
+function inputsTruth(G,m,T){
+  const C=compute(G,m,Object.assign({},T,{attr:null})),t={tot:{v:C.Vtot}};
+  if(C.F.emprise){t.emp={v:C.Eval};t.tau={v:C.tau*100,pct:true};}
+  for(const o of OWNERS){const w=C.own[o];if(!w||w.v<=0)continue;if(C.F.qual)t["v_"+o]={v:w.v};t["d_"+o]={v:w.d};}
+  return t;
+}
+function inputOk(truth,raw){if(raw==null||raw==="")return null;const x=parseFloat(String(raw).replace(/\s/g,"").replace(",","."));if(!isFinite(x))return false;const tol=truth.pct?0.06:Math.max(0.6,Math.abs(truth.v)*0.003);return Math.abs(x-truth.v)<=tol;}
+function inputsScore(G,m,T){const t=inputsTruth(G,m,T);let ok=0,n=0;for(const k in t){n++;if(inputOk(t[k],T.inp&&T.inp[k]))ok++;}return {ok,n};}
+
+/* ================= Points (0 à 10 par tour) ================= */
+function tourScore(G,m,kind,T){
+  const vs=T.vs||{},half=x=>vs[kind]==="ok"?x:x*0.5;
+  if(kind==="perim"){const f=forbiddenIn(G,m,T);return round1(half(Math.max(0,10-3*f.centres.length-(f.bio.length?3:0)-(f.bois.length?2:0))));}
+  if(kind==="safer"){const C=compute(G,m,Object.assign({},T,{attr:null})),e=empValue(G,m);if(C.Sv<=0)return 0;const exc=Math.max(0,C.Sv-e);return round1(half(Math.max(0,10-10*exc/Math.max(e,1))));}
+  if(kind==="apports"){const s=inputsScore(G,m,T);return round1(s.n?10*s.ok/s.n:0);}
+  if(kind==="attrib"){
+    const C=compute(G,m,T);if(!C.slots)return 0;
+    const comp=(C.slots-C.unassigned)/C.slots,eq=C.eqN?C.eqOk/C.eqN:0;
+    const b=farmArr(G,m,T,false),a=farmArr(G,m,T,true);let ilB=0,ilA=0,dB=0,dA=0,nk=0;
+    for(const k of FARMERS){const s0=islandStats(G,b,k),s1=islandStats(G,a,k);if(!s0.n)continue;nk++;ilB+=s0.il;ilA+=s1.il;dB+=s0.dist;dA+=s1.dist;}
+    const ilS=ilB>nk?Math.max(0,Math.min(1,(ilB-ilA)/(ilB-nk))):1,dS=dB>0?Math.max(0,Math.min(1,(dB-dA)/dB*2)):1;
+    let s=C.F.eol?(0.4*eq+0.2*ilS+0.2*dS+0.2*(C.equip.length?C.equip.filter(e=>e.ok).length/C.equip.length:1)):(0.5*eq+0.25*ilS+0.25*dS);
+    return round1(10*comp*s*(vs.attrib==="ok"?1:0.8));
+  }
+  return 0;
+}
+const round1=x=>Math.round(x*10)/10;
+
+/* ================= Aide du maître du jeu ================= */
+function makeHint(G,m,kind,T){
+  if(kind==="safer"){const C=compute(G,m,Object.assign({},T,{attr:null})),e=empValue(G,m);
+    if(C.Sv<=0)return {text:`Vous n’avez encore rien acheté. L’emprise du canal et des dépôts vaut ${fmt(e,0)} pts : décidez si vos réserves la couvrent entièrement ou en partie. Les cases sous le canal disparaissent de toute façon.`,cells:G.canal.filter(i=>saferBuyable(G,m,T,i)&&!T.sf[i]).slice(0,4)};
+    if(C.Sv>e+100)return {text:`Vos réserves (${fmt(C.Sv,0)} pts) dépassent l’emprise (${fmt(e,0)} pts) : l’excédent devra être rétrocédé. Rendez quelques parcelles aux vendeurs.`,cells:[]};
+    return {text:`Vos réserves couvrent ${fmt(C.Sv/e*100,0)} % de l’emprise. Discutez : pourquoi ce choix, et quels vendeurs avez-vous sollicités ?`,cells:[]};}
+  if(kind==="apports"){
+    const tr=inputsTruth(G,m,T),C=compute(G,m,Object.assign({},T,{attr:null}));
+    for(const k of Object.keys(tr)){if(inputOk(tr[k],T.inp&&T.inp[k])!==true){
+      if(k==="tot")return {text:`Valeur du périmètre : additionnez la valeur des ${C.nP} cases agricoles de votre périmètre${flags(m).qual?", chacune selon sa classe":" (100 pts chacune)"}. Les bois et les centres d’exploitation ne comptent pas.`,cells:[]};
+      if(k==="emp")return {text:`Valeur de l’emprise : les ${C.nE} cases du canal et des dépôts${flags(m).qual?", chacune selon sa classe (lignes 1-4 : classe 1, lignes 5-9 : classe 2)":" × 100 pts"}.`,cells:G.canal.concat(G.depots)};
+      if(k==="tau")return {text:flags(m).safer?`Taux = (emprise − réserves SAFER) ÷ (périmètre − réserves SAFER). Vos réserves valent ${fmt(C.Sv,0)} pts.`:`Taux = valeur de l’emprise ÷ valeur du périmètre = ${fmt(C.Eval,0)} ÷ ${fmt(C.Vtot,0)}.`,cells:[]};
+      const o=k.slice(2),w=C.own[o];
+      if(k[0]==="v")return {text:`Apports de ${ACT[o].nom} : ${w.n} cases dans le périmètre, chacune comptée à la valeur de sa classe.`,cells:[]};
+      return {text:`Droits de ${ACT[o].nom} = apports × (1 − taux) = ${fmt(w.v,0)} × (1 − ${fmt(C.tau*100,2)} %).`,cells:[]};
+    }}
+    return {text:"Tous les calculs sont justes. Discutez : qui contribue le plus au canal, en valeur absolue ?",cells:[]};
+  }
+  const C=compute(G,m,T),sol=autoSolve(G,m,T);
+  const bioBad=C.bio.filter(b=>!b.ok&&!b.empty);if(bioBad.length)return {text:`Les terres bio de ${ACT.D.nom} doivent lui revenir, sinon la certification est perdue pour 2 à 3 ans : ${bioBad.slice(0,4).map(b=>coord(b.i)).join(", ")}.`,cells:bioBad.slice(0,8).map(b=>b.i)};
+  const eq=C.equip.find(e=>!e.ok&&!e.empty);if(eq)return {text:`L’${eq.kind==="puits"?"e puits":"éolienne"} en ${coord(eq.i)} devrait revenir à ${ACT[eq.o].nom}, pour qu’il continue de toucher ses indemnités.`,cells:[eq.i]};
+  let worst=null,ws=0;
+  for(const o in C.own){const w=C.own[o];if(w.d<=0&&w.av<=0)continue;const s=Math.abs(w.d-w.av)/(w.d||1);if(!w.ok&&s>ws){ws=s;worst=o;}}
+  if(worst){
+    const w=C.own[worst],rem=w.d-w.av;
+    if(rem>0){const cand=[];for(let i=0;i<N;i++)if(sol[i]===worst&&attributable(G,m,T,i)&&!T.attr[i])cand.push(i);
+      if(!cand.length)for(let i=0;i<N;i++)if(attributable(G,m,T,i)&&!T.attr[i])cand.push(i);
+      cand.sort((a,b)=>distTo(G,a,worst)-distTo(G,b,worst));const cells=cand.slice(0,5),s=G.sieges[worst];
+      return {text:`Il reste ${fmt(rem,0)} pts à placer pour ${ACT[worst].nom}${s!=null?` ; son centre d’exploitation est en ${coord(s)}`:""}. Essayez par exemple ${cells.map(coord).join(", ")||"les cases encore vierges"}.`,cells};}
+    const mine=[];for(let i=0;i<N;i++)if(T.attr[i]===worst)mine.push(i);
+    mine.sort((a,b)=>distTo(G,b,worst)-distTo(G,a,worst));const cells=mine.slice(0,3);
+    return {text:`${ACT[worst].nom} a reçu ${fmt(-rem,0)} pts de trop. Rendez une case éloignée de son centre d’exploitation, par exemple ${cells.map(coord).join(", ")}, à un agriculteur qui en manque.`,cells};
+  }
+  if(C.unassigned){const cells=[];for(let i=0;i<N&&cells.length<6;i++)if(attributable(G,m,T,i)&&!T.attr[i])cells.push(i);return {text:`Il reste ${C.unassigned} case(s) vierge(s) dans le périmètre, par exemple ${cells.map(coord).join(", ")}.`,cells};}
+  const ex=farmArr(G,m,T,true);let wk=null,wi=0;for(const k of FARMERS){const s=islandStats(G,ex,k);if(s.il>wi){wi=s.il;wk=k;}}
+  return {text:`L’équivalence est respectée. Pour aller plus loin : ${wk?ACT[wk].nom+" a encore "+wi+" îlots ; échangez des cases pour les rapprocher de son centre d’exploitation.":"comparez les distances au centre d’exploitation."}`,cells:[]};
+}
+
+/* ================= Rendu du plateau ================= */
+function cellLook(G,m,T,i,after,colorblind){
+  const c=G.cells[i],L={bg:"#fbfcfa",fg:"#17223a",lab:"",ic:"",cls:["cell"],key:"",extra:""};
+  const inP=m>=1&&T?T.perim[i]:true,emp=isEmp(G,m,i),saf=m>=1&&saferSetOf(G,m,T).has(i);
+  let o=null;
+  if(c.n==="B"){L.bg="#1F5E2A";L.fg="#cfe3cf";L.ic=ICON.tree;L.cls.push("bois");L.key="BOIS";}
+  else if(after&&inP&&emp){L.bg=G.depotSet.has(i)?"#5a4a3a":"#1d3557";L.fg="#fff";L.cls.push(G.depotSet.has(i)?"depot":"canal");L.key="MO";}
+  else{
+    if(after&&inP&&c.n!=="S"){o=T.attr?T.attr[i]:null;if(!o){L.cls.push("blank");L.key="_";}}
+    else o=c.o;
+    if(saf&&!(after&&inP))L.extra+=`<span class="sf"></span>`;
+    if(o){const a=ACT[o];L.bg=a.color;L.fg=fgFor(a.color);L.lab=colorblind?a.lab:"";L.key=o;}
+    if(c.n==="S"){L.ic=ICON.farm;L.cls.push("siege");}
+    if(isBio(G,i)&&c.n!=="S"&&!(after&&inP&&o!=="D"))L.extra+=`<span class="ab">AB</span>`;
+    if(m>=1&&flags(m).eol&&G.eolSet.has(i)){L.ic=ICON.turbine;L.extra+=`<span class="eq">${ACT[c.o].lab}</span>`;}
+    if(m>=1&&flags(m).eol&&G.wellSet.has(i)){L.ic=ICON.well;L.extra+=`<span class="eq">${ACT[c.o].lab}</span>`;}
+    if(m>=1&&flags(m).qual&&c.n!=="S")L.extra+=`<span class="q">${rowOf(i)<4?1:2}</span>`;
+    if(emp&&!after)L.cls.push("empr");
+  }
+  if(m>=1&&T&&!inP){if(c.n!=="S"&&c.n!=="B"&&!isBio(G,i))L.cls.push("out");L.key="x"+L.key;}
+  if(colorblind)L.cls.push("cb");
+  return L;
+}
+function boardHTML(o){
+  const {G,m,T,after,colorblind}=o,hi=o.hi||EMPTY,prev=o.prev||EMPTY,bold=o.bold;
+  const cols=visCols(m),ci={};cols.forEach((c,k)=>{ci[c]=k;});
+  const b=[];
+  for(const z of ["O","C","E"]){
+    const zc=cols.filter(c=>zoneOf(c)===z);if(!zc.length)continue;
+    b.push(`<div class="zone" style="grid-column:${ci[zc[0]]+2} / span ${zc.length}" title="${ZONES[z].nom}">${z==="C"?ZONES[z].nom:ZONES[z].court}${z==="C"?`<span>${ZONES[z].pos}</span>`:""}</div>`);
+  }
+  b.push(`<div class="ax" style="grid-row:2;grid-column:1"></div>`);
+  cols.forEach((c,k)=>b.push(`<div class="ax" style="grid-row:2;grid-column:${k+2}">${colLab(c)}</div>`));
+  const looks={};for(let r=0;r<ROWS;r++)for(const c of cols){const i=at(r,c);looks[i]=cellLook(G,m,T,i,after,colorblind);}
+  for(let r=0;r<ROWS;r++){
+    b.push(`<div class="ax" style="grid-row:${r+3};grid-column:1">${r+1}</div>`);
+    cols.forEach((c,k)=>{
+      const i=at(r,c),L=looks[i],z=zoneOf(i),sh=[];
+      const side=(j,dx,dy)=>{if(j<0||!looks[j])return;if(zoneOf(j)!==z){sh.push(`inset ${dx*2}px ${dy*2}px 0 0 rgba(23,34,58,.55)`);return;}if(looks[j].key!==L.key)sh.push(`inset ${dx}px ${dy}px 0 0 rgba(23,34,58,.32)`);else sh.push(`inset ${dx}px ${dy}px 0 0 rgba(255,255,255,.2)`);};
+      side(r>0?i-COLS:-1,0,1);side(r<ROWS-1?i+COLS:-1,0,-1);side(k>0?i-1:-1,1,0);side(k<cols.length-1?i+1:-1,-1,0);
+      let pv="";
+      if(m>=1&&T&&T.perim[i]){const pw=bold?3:2,inp=j=>!!looks[j]&&T.perim[j];pv=`--pt:${r>0&&inp(i-COLS)?0:pw}px;--pb:${r<ROWS-1&&inp(i+COLS)?0:pw}px;--pl:${k>0&&inp(i-1)?0:pw}px;--pr:${k<cols.length-1&&inp(i+1)?0:pw}px;`;}
+      const cls=L.cls.slice();if(hi.has(i))cls.push("hint");if(prev.has(i))cls.push("prev");
+      b.push(`<div class="${cls.join(" ")}" data-i="${i}" style="grid-row:${r+3};grid-column:${k+2};--bg:${L.bg};--fg:${L.fg};box-shadow:${sh.join(",")};${pv}">${L.ic?`<span class="ic">${L.ic}</span>`:""}<span class="lab">${L.lab}</span>${L.extra}</div>`);
+    });
+  }
+  return b.join("");
+}
+function setBoardSize(el,m){const n=visCols(m).length;const w=(el?el.clientWidth:900)-30-24;document.documentElement.style.setProperty("--ncols",n);document.documentElement.style.setProperty("--cell",Math.max(22,Math.min(46,Math.floor(w/n)))+"px");}
+function legendHTML(G,m,colorblind){
+  const keys=FARMERS.filter(k=>(m>=1&&flags(m).sides)||(k!=="F"&&k!=="H"));
+  let h=keys.map(k=>{const a=ACT[k];return `<span class="chip" style="--c:${a.color};--fc:${fgFor(a.color)}"><i>${colorblind?a.lab:""}</i>${a.nom}</span>`;}).join("");
+  if(m>=1&&flags(m).safer)h+=`<span class="chip" style="--c:#F07800;--fc:#fff"><i>${colorblind?"S":""}</i>SAFER (point orange : parcelle achetée)</span>`;
+  h+=`<span class="chip" style="--c:#fbfcfa;--fc:#17223a"><i style="border:1px solid #8d97a6">○</i>Centre d’exploitation · bâtiment, hors calculs</span><span class="chip" style="--c:#1F5E2A;--fc:#fff"><i>♣</i>Bois · autres propriétaires, hors calculs</span><span class="chip" style="--c:#2f8f3a;--fc:#fff"><i>AB</i>Terres bio (toute l’exploitation de Monsieur D)</span>`;
+  if(m>=2)h+=`<span class="chip" style="--c:#1d3557;--fc:#fff"><i>≈</i>Canal</span><span class="chip" style="--c:#5a4a3a;--fc:#fff"><i>∴</i>Dépôts de matériaux</span>`;
+  if(m>=1)h+=`<span class="chip" style="--c:repeating-linear-gradient(135deg,#fff 0 3px,#8d97a6 3px 4px);--fc:#17223a"><i></i>Hors périmètre</span><span class="chip" style="--c:#fff;--fc:#c8332b"><i style="border:2px solid #c8332b"></i>Limite du périmètre</span>`;
+  if(m>=1&&flags(m).eol)h+=`<span class="chip" style="--c:#fff;--fc:#17223a"><i>✣</i>Éolienne</span><span class="chip" style="--c:#fff;--fc:#17223a"><i>💧</i>Puits d’irrigation</span>`;
+  return h;
+}
+function gaugesHTML(G,m,T){
+  const C=compute(G,m,T);let h=`<h4>Équivalent à attribuer · noir : prélèvement pour le canal · vert : tolérance d’équivalence (±${fmt(G.params.tol,1)} % de la valeur, à la demi-case près)</h4>`;
+  for(const o of OWNERS){
+    const w=C.own[o];if(!w||(w.d<=0&&w.av<=0&&w.v<=0))continue;const a=ACT[o];
+    const tp=w.tolPts||0,max=Math.max(w.v,w.d+tp,w.av,1)*1.04,rem=w.d-w.av;
+    let st,cls;if(w.ok){st=rem>0.5?`dans la tolérance · reste ${fmt(rem,0)} pts`:(rem<-0.5?`dans la tolérance · +${fmt(-rem,0)} pts`:"complet");cls="ok";}else if(rem>0){st=`reste ${fmt(rem,0)} pts`;cls="";}else{st=`${fmt(-rem,0)} pts de trop`;cls="bad";}
+    const pre=w.v>w.d+0.5?`<span class="pre" style="left:${w.d/max*100}%;width:${(w.v-w.d)/max*100}%" title="Prélèvement : ${fmt(w.v-w.d,0)} pts"></span>`:"";
+    h+=`<div class="gauge" style="--c:${a.color}"><span class="sw"></span><div class="t">${a.nom} <small class="${cls}">${st}</small></div><div class="track"><span class="app" style="width:${Math.min(100,w.v/max*100)}%"></span><span class="tol" style="left:${Math.max(0,w.d-tp)/max*100}%;width:${2*tp/max*100}%"></span><span class="fill" style="width:${Math.min(100,w.av/max*100)}%"></span>${pre}<span class="mk" style="left:${w.d/max*100}%"></span></div></div>`;
+  }
+  return h;
+}
+function drawMini(cv,G,m,T,after,s){
+  s=s||8;const cols=visCols(m);cv.width=cols.length*s;cv.height=ROWS*s;const x=cv.getContext("2d");
+  x.clearRect(0,0,cv.width,cv.height);
+  cols.forEach((c,k)=>{for(let r=0;r<ROWS;r++){const i=at(r,c),L=cellLook(G,m,T,i,after,false);x.globalAlpha=L.cls.includes("out")?0.3:1;x.fillStyle=L.cls.includes("blank")?"#ffffff":L.bg;x.fillRect(k*s,r*s,s,s);if(G.cells[i].n==="S"){x.globalAlpha=1;x.strokeStyle="#fff";x.lineWidth=1;x.strokeRect(k*s+1.5,r*s+1.5,s-3,s-3);}}});
+  x.globalAlpha=1;x.strokeStyle="rgba(23,34,58,.1)";x.lineWidth=1;
+  for(let k=0;k<=cols.length;k++){x.beginPath();x.moveTo(k*s+.5,0);x.lineTo(k*s+.5,ROWS*s);x.stroke();}
+  for(let r=0;r<=ROWS;r++){x.beginPath();x.moveTo(0,r*s+.5);x.lineTo(cols.length*s,r*s+.5);x.stroke();}
+  if(m>=1&&T){x.strokeStyle="#c8332b";x.lineWidth=1.5;cols.forEach((c,k)=>{for(let r=0;r<ROWS;r++){const i=at(r,c);if(!T.perim[i])continue;const inn=j=>j>=0&&visible(m,j)&&T.perim[j];
+    if(!(r>0&&inn(i-COLS))){x.beginPath();x.moveTo(k*s,r*s+.75);x.lineTo(k*s+s,r*s+.75);x.stroke();}
+    if(!(r<ROWS-1&&inn(i+COLS))){x.beginPath();x.moveTo(k*s,r*s+s-.75);x.lineTo(k*s+s,r*s+s-.75);x.stroke();}
+    if(!(k>0&&inn(i-1))){x.beginPath();x.moveTo(k*s+.75,r*s);x.lineTo(k*s+.75,r*s+s);x.stroke();}
+    if(!(k<cols.length-1&&inn(i+1))){x.beginPath();x.moveTo(k*s+s-.75,r*s);x.lineTo(k*s+s-.75,r*s+s);x.stroke();}}});}
+}
+
+/* ================= Tableaux ================= */
+function exploitTable(G,m,T,withAfter){
+  const b=farmArr(G,m,T,false),a=withAfter?farmArr(G,m,T,true):null;
+  const keys=FARMERS.filter(k=>(m>=1&&flags(m).sides)||(k!=="F"&&k!=="H"));
+  let h=`<div class="tablewrap"><table><thead><tr><th>Agriculteur</th><th class="num">Surface${a?" avant":""}</th>${a?`<th class="num">après</th>`:""}<th class="num">Îlots${a?" avant":""}</th>${a?`<th class="num">après</th>`:""}<th class="num">Distance au centre d’exploit.${a?" avant":""}</th>${a?`<th class="num">après</th>`:""}</tr></thead><tbody>`;
+  const cl=(x,y,low)=>x===y?"num":(((y<x)===low)?"num good":"num badc");
+  for(const k of keys){
+    const s0=islandStats(G,b,k),s1=a?islandStats(G,a,k):null,A=ACT[k];
+    h+=`<tr><td><span class="sw2" style="--c:${A.color}"></span>${A.nom}</td><td class="num">${s0.n} c. · ${s0.n*HA} ha</td>${a?`<td class="${cl(s0.n,s1.n,false)}">${s1.n} c. · ${s1.n*HA} ha</td>`:""}<td class="num">${s0.il}</td>${a?`<td class="${cl(s0.il,s1.il,true)}">${s1.il}</td>`:""}<td class="num">${fmt(s0.dist,1)} c. · ${fmt(s0.dist*KM,1)} km</td>${a?`<td class="${cl(Math.round(s0.dist*10),Math.round(s1.dist*10),true)}">${fmt(s1.dist,1)} c. · ${fmt(s1.dist*KM,1)} km</td>`:""}</tr>`;
+  }
+  return h+`</tbody></table></div><p class="toolnote">Surfaces hors centres d’exploitation. Îlot = ensemble de cases contiguës d’un même agriculteur, le centre d’exploitation servant de lien. 1 case ≈ 316 m de côté.</p>`;
+}
+function ownerTable(G,m,T){
+  const C=compute(G,m,T);
+  let h=`<div class="tablewrap"><table><thead><tr><th>Propriétaire</th><th class="num">Apports</th><th class="num">Droits</th><th class="num">Attribué</th><th class="num">Écart</th><th>Équivalence</th></tr></thead><tbody>`;
+  for(const o of OWNERS){
+    const w=C.own[o];if(!w||(w.v<=0&&w.av<=0))continue;const A=ACT[o];
+    h+=`<tr><td><span class="sw2" style="--c:${A.color}"></span>${A.nom}</td><td class="num">${fmt(w.v,0)} pts · ${w.n} c.</td><td class="num">${fmt(w.d,1)} pts</td><td class="num">${fmt(w.av,0)} pts · ${w.an} c.</td><td class="num ${w.ok?"":"badc"}">${w.d>0?(w.ecart>=0?"+":"")+fmt(w.ecart*100,1)+" %":"—"}</td><td><span class="pill ${w.ok?"ok":"bad"}">${w.ok?"respectée":"hors tolérance"}</span></td></tr>`;
+  }
+  return h+`</tbody></table></div>`;
+}
+function perimTable(G,m,T){
+  const zs=["O","C","E"].filter(z=>z==="C"||flags(m).sides);
+  return `<div class="tablewrap"><table><thead><tr><th>Commune</th><th class="num">Cases agricoles dans le périmètre</th><th class="num">Cases agricoles exclues</th>${m>=2?`<th class="num">Canal et dépôts</th>`:""}</tr></thead><tbody>${zs.map(z=>{let inn=0,out=0,e=0;for(let i=0;i<N;i++){if(zoneOf(i)!==z||noCalc(G,i))continue;if(T.perim[i]){inn++;if(isEmp(G,m,i))e++;}else out++;}return `<tr><td>${ZONES[z].nom}</td><td class="num">${inn}</td><td class="num">${out}</td>${m>=2?`<td class="num">${e}</td>`:""}</tr>`;}).join("")}</tbody></table></div>`;
+}
+function saferTable(G,m,T){
+  const C=compute(G,m,Object.assign({},T,{attr:null})),by={};
+  for(let i=0;i<N;i++)if(T.sf&&T.sf[i]){const o=G.cells[i].o;by[o]=(by[o]||0)+1;}
+  const rows=Object.keys(by).map(o=>`<tr><td><span class="sw2" style="--c:${ACT[o].color}"></span>${ACT[o].nom}</td><td class="num">${by[o]}</td></tr>`).join("")||`<tr><td colspan="2">Aucune parcelle achetée pour l’instant.</td></tr>`;
+  return `<div class="sec-title"><h2>Vos réserves SAFER</h2><p>Emprise du canal et des dépôts : ${fmt(empValue(G,m),0)} pts. Réserves actuelles : ${fmt(C.Sv,0)} pts, soit ${fmt(C.Sv/Math.max(empValue(G,m),1)*100,0)} % de l’emprise.</p></div><div class="tablewrap"><table><thead><tr><th>Vendeur</th><th class="num">Cases vendues à la SAFER</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function tour1HTML(G,m,T,reveal){
+  const C=compute(G,m,Object.assign({},T,{attr:null})),F=C.F,p=G.params,tr=inputsTruth(G,m,T);
+  let formula=F.qual?`Apports = Σ cases × valeur (classe 1 : ${p.c1} pts · classe 2 : ${p.c2} pts). Les bois et les centres d’exploitation ne comptent pas.`:`Apports = nombre de cases agricoles × 100 pts. Les bois et les centres d’exploitation ne comptent pas.`;
+  if(F.emprise)formula+=F.safer?`<br>Taux = (emprise − réserves SAFER) ÷ (périmètre − réserves SAFER) · Droits = apports × (1 − taux)`:`<br>Taux = valeur de l’emprise (canal + dépôts) ÷ valeur du périmètre · Droits = apports × (1 − taux)`;
+  else formula+=`<br>Pas d’ouvrage : droits = apports (les chemins sont ignorés dans ce jeu)`;
+  const inp=k=>{const raw=T.inp&&T.inp[k]!=null?T.inp[k]:"";const ok=reveal?inputOk(tr[k],raw):null;return `<input id="in-${k}" data-in="${k}" inputmode="decimal" autocomplete="off" value="${esc(raw)}" class="${ok===true?"right":ok===false?"wrong":""}" aria-label="${k}">${reveal?`<span class="corr">${fmt(tr[k].v,tr[k].pct?2:1)}</span>`:""}`;};
+  let h=`<div class="sec-title"><h2>Calcul des apports</h2><p>Chaque agriculteur est propriétaire des terres qu’il cultive : ses apports sont ses cases agricoles dans le périmètre.${reveal?" La correction est affichée.":" La correction sera affichée par le maître du jeu."}</p></div><p class="formula">${formula}</p>`;
+  h+=`<div class="globals"><label for="in-tot">Valeur du périmètre (pts)<span>${inp("tot")}</span></label>`;
+  if(F.emprise)h+=`<label for="in-emp">Valeur de l’emprise (pts)<span>${inp("emp")}</span></label><label for="in-tau">Taux de prélèvement (%)<span>${inp("tau")}</span></label>${reveal?`<span class="pill ${C.tau*100<=p.seuil+1e-9?"ok":"bad"}">${C.tau*100<=p.seuil+1e-9?"sous le vingtième":"au-dessus du vingtième"}</span>`:""}`;
+  h+=`</div><div class="tablewrap"><table><thead><tr><th>Propriétaire</th><th class="num">Cases apportées</th><th class="num">Valeur des apports (pts)</th><th class="num">Part du périmètre</th>${F.emprise?`<th class="num">Prélèvement (pts)</th>`:""}<th class="num">Droits après prélèvement (pts)</th><th>Équivalent en surface</th></tr></thead><tbody>`;
+  const vmax=Math.max(...OWNERS.map(o=>C.own[o]?C.own[o].v:0),1);
+  for(const o of OWNERS){const w=C.own[o];if(!w||w.v<=0)continue;const A=ACT[o];
+    h+=`<tr><td><span class="sw2" style="--c:${A.color}"></span>${A.nom}</td><td class="num">${w.n}</td><td class="num">${F.qual?inp("v_"+o):fmt(w.v,0)}</td><td class="num">${reveal?fmt(w.v/C.Vtot*100,1)+" %":"…"}</td>${F.emprise?`<td class="num">${reveal?fmt(w.v-w.d,1):"…"}</td>`:""}<td class="num">${inp("d_"+o)}</td><td><div class="track" style="width:180px;--c:${A.color}"><span class="fill" style="width:${(reveal?w.d:w.v)/vmax*100}%"></span>${reveal&&w.v>w.d?`<span class="pre" style="left:${w.d/vmax*100}%;width:${(w.v-w.d)/vmax*100}%"></span>`:""}</div></td></tr>`;}
+  return h+`</tbody></table></div>`;
+}
+function checksHTML(G,m,T){
+  const C=compute(G,m,T),F=C.F,items=[],seuil=G.params.seuil,vs=T.vs||{};
+  const add=(ok,txt)=>items.push(`<li style="--k:${ok===true?"var(--ok)":ok===false?"var(--bad)":"var(--warn)"}"><b>${ok===true?"OK":ok===false?"À REVOIR":"INFO"}</b><span>${txt}</span></li>`);
+  add(vs.perim==="ok"?true:null,vs.perim==="ok"?"Périmètre validé par le maître du jeu.":"Le périmètre n’a pas été validé par le maître du jeu.");
+  const f=forbiddenIn(G,m,T),ft=forbiddenText(f);if(ft)add(false,`Le périmètre inclut ${ft}.`);
+  if(F.safer)add(vs.safer==="ok"?true:null,vs.safer==="ok"?"Réserves SAFER validées par le maître du jeu.":"Les réserves SAFER n’ont pas été validées.");
+  add(vs.attrib==="ok"?true:null,vs.attrib==="ok"?"Nouvelles parcelles validées par le maître du jeu.":"Les nouvelles parcelles n’ont pas été validées.");
+  add(C.unassigned===0,C.unassigned?`${C.unassigned} case(s) du périmètre restent vierges.`:"Toutes les cases du périmètre sont attribuées.");
+  if(F.emprise)add(C.tau*100<=seuil+1e-9,`Taux de prélèvement : ${fmt(C.tau*100,2)} % (seuil : ${seuil} %, soit 1/20).`);
+  add(C.fails.length===0,C.fails.length?`Équivalence non respectée pour : ${C.fails.map(o=>ACT[o].nom).join(", ")}.`:`Équivalence en valeur respectée pour les ${C.eqN} propriétaires (±${fmt(G.params.tol,1)} %, à la demi-case près).`);
+  {const bad=C.bio.filter(b=>!b.ok);add(bad.length===0,bad.length?`${bad.length} case(s) bio de ${ACT.D.nom} ne lui reviennent pas : la certification serait perdue pour 2 à 3 ans.`:`Les terres bio de ${ACT.D.nom} restent hors des échanges : certification préservée.`);}
+  C.equip.forEach(e=>add(e.ok,e.ok?`${e.kind==="puits"?"Le puits":"L’éolienne"} en ${coord(e.i)} reste à ${ACT[e.o].nom}.`:`${e.kind==="puits"?"Le puits":"L’éolienne"} en ${coord(e.i)} ne revient pas à ${ACT[e.o].nom} : il perd ${e.kind==="puits"?"son équipement":"ses indemnités"}.`));
+  if(F.safer)add(C.Sv>=C.Eval?true:null,`Réserves SAFER : ${fmt(C.Sv,0)} pts pour une emprise de ${fmt(C.Eval,0)} pts${C.Sv>C.Eval?` (excédent de ${fmt(C.Sv-C.Eval,0)} pts à rétrocéder)`:C.Sv<C.Eval?` : le reste est prélevé sur les autres propriétaires`:""}.`);
+  return `<ul class="checks">${items.join("")}</ul>`;
+}
+function fichesHTML(m){
+  const keys=FARMERS.filter(k=>(m>=1&&flags(m).sides)||(k!=="F"&&k!=="H"));if(m>=2)keys.push("MO");if(m>=1&&flags(m).safer)keys.push("SAFER");
+  return `<div><div class="sec-title"><h2>Fiches acteurs</h2><p>Chaque agriculteur est propriétaire de toutes les terres qu’il cultive. Les surfaces n’incluent pas les centres d’exploitation.</p></div><div class="fiches">${keys.map(k=>{const a=ACT[k];return `<div class="fiche" style="--c:${a.color}"><h4>${a.nom}</h4><div class="r">${a.role}</div><p>${a.fiche}</p><p class="w"><b>Ce qu’il veut :</b> ${a.veut}</p></div>`;}).join("")}</div></div>`;
+}
+function contextCards(m){const M=MANCHES[m];return `<div class="card"><div class="eyebrow">${m===0?"Avant la manche 1":"Manche "+m+" sur "+LASTM}</div><h2>${M.titre}</h2><div class="tags">${M.nouv.map(x=>`<span class="tag">${x}</span>`).join("")}</div>${M.ctx.map(p=>`<p>${p}</p>`).join("")}</div>`;}
+function lawCard(m){return `<div class="card"><h3>Le point juridique</h3><p class="law">${MANCHES[m].law}</p></div>`;}
+function questionsCards(m){const M=MANCHES[m];return `<div class="card"><h3>À débattre</h3><ul class="qs">${M.qs.map(q=>`<li>${q}</li>`).join("")}</ul></div><div class="card"><h3>Le point juridique</h3><p class="law">${M.law}</p></div>`;}
+function tourText(m,k){return k==="bilan"?BILAN:(MANCHES[m].tours[k]||"");}
+function stepperHTML(m){let h=`<div class="stepper">`;MANCHES.forEach((M,k)=>{const st=k<m?"done":k===m?"now":"next";h+=`<div class="step ${st}" aria-current="${k===m?"step":"false"}"><span class="n">${k===0?"Carte":"Manche "+k}</span><span class="l">${M.court}</span></div>`;});return h+`</div>`;}
+function tourbarHTML(m,t,extra){let h=`<div class="tourbar">`;kinds(m).forEach((k,x)=>{const st=x<t?"done":x===t?"now":"";h+=`<span class="tstep ${st}">${m>=1&&k!=="bilan"?`<b>Tour ${x+1}</b>`:""}${KIND[k].l}</span>`;});return h+`<span class="spacer"></span>${extra||""}</div>`;}
+function cartoucheHTML(G,m,t,T,opt){
+  opt=opt||{};const h=[],box=(l,v)=>`<div><small>${l}</small><strong>${v}</strong></div>`,k=kindOf(m,t);
+  if(m===0){h.push(box("Carte",esc(VARIANTS[G.seed])));h.push(box("Cases agricoles","194"));h.push(box("1 case","10 ha"));return h.join("");}
+  const C=compute(G,m,T),F=C.F,seuil=G.params.seuil;
+  h.push(box(`Manche ${m}`,KIND[k].l));
+  h.push(box("Périmètre",`${C.nP} cases agricoles <span class="pill neutral">${C.nP*HA} ha</span>`));
+  if(F.emprise&&!opt.hideRate){const x=C.tau*100;h.push(box("Taux de prélèvement",`${fmt(x,2)} % <span class="pill ${x<=seuil+1e-9?"ok":"bad"}">${x<=seuil+1e-9?"≤ 1/20":"> 1/20"}</span>`));}
+  if(F.safer&&k!=="perim"){const e=empValue(G,m);h.push(box("Réserves SAFER",`${fmt(C.Sv,0)} pts <span class="pill ${C.Sv>e+100?"warn":"neutral"}">${fmt(C.Sv/Math.max(e,1)*100,0)} % de l’emprise</span>`));}
+  if(!opt.noEq&&(k==="attrib"||k==="bilan")){h.push(box("Équivalence",`${C.eqOk} / ${C.eqN} <span class="pill ${C.eqOk===C.eqN?"ok":"bad"}">±${fmt(G.params.tol,1)} %</span>`));h.push(box("Cases vierges",`${C.unassigned} <span class="pill ${C.unassigned?"warn":"ok"}">sur ${C.slots}</span>`));}
+  return h.join("");
+}
+
+/* ================= Classement ================= */
+function standings(g){
+  const sc=g&&g.sc||{},aw=g&&g.aw||{},rows={};
+  for(const pid in sc){const s=sc[pid];let tot=0;for(const k in s.s)tot+=s.s[k];rows[pid]={pid,team:s.team,pts:round1(tot),stars:0,tours:0,manches:0};}
+  for(const key in aw){const a=aw[key];const man=key.endsWith(".manche");for(const pid of a.pids||[]){if(!rows[pid])continue;if(man){rows[pid].manches++;rows[pid].stars+=3;}else{rows[pid].tours++;rows[pid].stars+=1;}}}
+  return Object.values(rows).sort((a,b)=>b.stars-a.stars||b.pts-a.pts||String(a.team).localeCompare(String(b.team)));
+}
+function podiumHTML(g,me){
+  const st=standings(g);
+  if(!st.length)return `<div class="card"><h2>Fin de la partie</h2><p>Aucun point n’a été enregistré : le classement se remplit quand le maître du jeu passe d’un tour au suivant.</p></div>`;
+  const top=[st[1],st[0],st[2]];const hts=[150,200,115],pl=["2e","1er","3e"];
+  let h=`<div class="podium">${top.map((r,k)=>r?`<div class="pod ${r.pid===me?"me":""}"><b class="pt">${esc(r.team)}</b><span>★ ${r.stars} · ${fmt(r.pts,1)} pts</span><div class="block" style="height:${hts[k]}px"><span>${pl[k]}</span></div></div>`:`<div class="pod"></div>`).join("")}</div>`;
+  h+=`<div class="tablewrap"><table><thead><tr><th>Rang</th><th>Équipe</th><th class="num">Étoiles</th><th class="num">Tours gagnés</th><th class="num">Manches gagnées</th><th class="num">Points</th></tr></thead><tbody>${st.map((r,k)=>`<tr${r.pid===me?' style="font-weight:700"':""}><td>${k+1}</td><td>${esc(r.team)}</td><td class="num">${r.stars}</td><td class="num">${r.tours}</td><td class="num">${r.manches}</td><td class="num">${fmt(r.pts,1)}</td></tr>`).join("")}</tbody></table></div>`;
+  return h;
+}
+function awardsHTML(g,limit){
+  const aw=g&&g.aw||{};const keys=Object.keys(aw).sort((a,b)=>(aw[b].at||0)-(aw[a].at||0)).slice(0,limit||4);
+  if(!keys.length)return "";
+  return `<ul class="awards">${keys.map(k=>{const a=aw[k],man=k.endsWith(".manche");return `<li><span class="star">${man?"★★★":"★"}</span>${esc(a.label)} : <b>${esc((a.teams||[]).join(", "))}</b> <small>${fmt(a.score,1)} pts</small></li>`;}).join("")}</ul>`;
+}
+
+/* ================= Règles ================= */
+const RULES=`<h2>Règles du jeu</h2>
+<p><b>But.</b> Votre équipe joue la commission d’aménagement foncier : elle délimite un périmètre, calcule les droits de chacun puis redessine le parcellaire. Le meilleur plan regroupe chaque agriculteur en peu d’îlots compacts, près de son centre d’exploitation, en respectant l’équivalence des apports.</p>
+<h3>Le plateau</h3>
+<ul><li>1 case = 10 ha (environ 316 m de côté). Chaque agriculteur est propriétaire de toutes les terres qu’il cultive.</li><li>Le centre d’exploitation (case cerclée) est le bâtiment de ferme : il ne s’échange pas et n’entre dans aucun calcul.</li><li>Les bois appartiennent à d’autres propriétaires et n’entrent dans aucun calcul. Toute l’exploitation de Monsieur D est en agriculture biologique : ses terres ne s’échangent pas.</li></ul>
+<h3>Déroulement</h3>
+<p>Quatre manches, jouées l’une après l’autre ; le maître du jeu fait avancer les manches et les tours. Chaque manche comporte :</p>
+<ol><li><b>Périmètre.</b> Tout est inclus par défaut ; cliquez pour exclure. Excluez vous-mêmes ce qui ne doit pas être échangé (centres d’exploitation, bois, terres bio de Monsieur D). Puis « Valider le périmètre » : le maître du jeu accepte ou refuse. S’il accepte un périmètre qui inclut un centre, un bois ou des terres bio, vous recevez une alerte.</li><li><b>Réserves SAFER</b> (manche 4 seulement). Votre équipe joue la SAFER : choisissez de couvrir tout ou partie de l’emprise du canal, achetez les parcelles correspondantes, puis validez.</li><li><b>Apports.</b> Calculez la valeur du périmètre, de l’emprise, le taux de prélèvement et les droits de chacun. Le maître du jeu affiche ensuite la correction.</li><li><b>Nouvelles parcelles.</b> Le périmètre est vierge : choisissez un propriétaire et peignez ses cases (pinceau, rectangle, gomme). Les jauges montrent ce qu’il reste à placer ; l’encart montre l’ancien parcellaire. Puis « Valider mes nouvelles parcelles ».</li><li><b>Bilan.</b> Contrôles de la commission et comparaison avant / après. Le maître du jeu peut afficher la meilleure solution : le moins d’îlots possible, du côté du canal où se trouve le centre d’exploitation, au plus près de celui-ci, avec des parcelles aux formes les plus simples. D’autres solutions restent possibles.</li></ol><p>Après le tour Périmètre, les centres d’exploitation, les bois et les terres bio de Monsieur D sortent toujours des parcelles à échanger, même s’ils avaient été laissés dans le périmètre.</p>
+<h3>Règles d’attribution</h3>
+<ul><li>Équivalence en valeur de productivité (art. L. 123-4) : chacun reçoit la valeur de ses droits, à ±1 % près (écart admis par la jurisprudence), arrondi à la demi-case.</li><li>Prélèvement pour le canal : il ne doit pas dépasser un vingtième (5 %) des apports.</li></ul>
+<h3>Points et récompenses</h3>
+<ul><li>Chaque tour rapporte jusqu’à 10 points. Périmètre : bien exclure centres, bois et terres bio. Réserves SAFER : ne pas dépasser l’emprise (un excédent devra être rétrocédé). Apports : calculs justes. Nouvelles parcelles : cases toutes attribuées, équivalence respectée, moins d’îlots, plus près des centres. Une étape non validée par le maître du jeu compte moins.</li><li>Vainqueur du tour : ★ (1 étoile). Vainqueur de la manche (le plus de points sur la manche) : ★★★ (3 étoiles).</li><li>À la fin du jeu, le classement se fait aux étoiles, puis aux points. La fin peut être annoncée à tout moment par le maître du jeu.</li></ul>`;
+
+/* ================= Encodage ================= */
+const encAttr=a=>a.map(x=>x==null?"-":(x==="SAFER"?"S":x)).join("");
+const decAttr=s=>{const a=new Array(N).fill(null);if(typeof s!=="string")return a;for(let i=0;i<N&&i<s.length;i++){const ch=s[i];a[i]=ch==="-"?null:(ch==="S"?"SAFER":(FARMERS.indexOf(ch)>=0?ch:null));}return a;};
+const encPerim=p=>p.map(x=>x?"1":"0").join("");
+const decPerim=s=>{const a=new Array(N).fill(false);if(typeof s!=="string")return a;for(let i=0;i<N&&i<s.length;i++)a[i]=s[i]==="1";return a;};
+
+/* ================= Synchro ================= */
+const NET={db:null,room:null,user:null,canEdit:false,ready:false};
+const $=id=>document.getElementById(id);
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"null");localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
+let MODE=null,dragS=null,flashT=null;
+function flash(msg){const el=$("hoverinfo");if(!el)return;el.innerHTML=`<span class="flash">${esc(msg)}</span>`;clearTimeout(flashT);flashT=setTimeout(()=>{flashT=null;if(el)el.textContent="Survolez une case pour lire sa fiche.";},2800);}
+function hoverText(G,m,T,i,after){
+  const c=G.cells[i];let s=`${coord(i)} · ${ZONES[zoneOf(i)].nom} · `;
+  if(c.n==="B")return s+"bois · autres propriétaires · hors calculs"+(m>=1&&T&&!T.perim[i]?" · hors périmètre":" · dans le périmètre");
+  if(c.n==="S")return s+`centre d’exploitation de ${ACT[c.o].nom} · bâtiment, hors calculs`+(m>=1&&T?(T.perim[i]?" · dans le périmètre : à exclure":" · hors périmètre"):"");
+  s+=isBio(G,i)?"terre certifiée bio":"terre";
+  if(m>=1)s+=` · ${fmt(val(G,m,i),0)} pts${flags(m).qual?" (classe "+(rowOf(i)<4?1:2)+")":""}`;
+  s+=` · propriétaire d’origine : ${ACT[c.o].nom}`;
+  if(m>=1&&saferSetOf(G,m,T).has(i))s+=" · achetée par la SAFER";
+  if(m>=2&&G.canalSet.has(i))s+=" · emprise du canal";
+  if(m>=2&&G.depotSet.has(i))s+=" · dépôt de matériaux";
+  if(m>=1&&flags(m).eol&&G.eolSet.has(i))s+=" · éolienne";if(m>=1&&flags(m).eol&&G.wellSet.has(i))s+=" · puits d’irrigation";
+  if(m>=1&&T){if(!T.perim[i])s+=" · hors périmètre";else if(after&&T.attr&&T.attr[i])s+=` → nouveau propriétaire : ${ACT[T.attr[i]].nom}`;}
+  return s;
+}
+function openModal(html){$("dialog").innerHTML=html;$("modal").hidden=false;const f=$("dialog").querySelector("textarea,input,button");if(f)f.focus();}
+function closeModal(){$("modal").hidden=true;}
+function openRules(){openModal(`<div class="rules">${RULES}</div><div class="row"><button class="btn primary" data-close="1">Fermer</button></div>`);}
+
+/* =========================================================
+   MODE JOUEUR
+   ========================================================= */
+const PKEY="afaf6-joueur";
+let PS=null,GAME=null,PG=null,undoP=[],hintP=null,solView=false;
+function pLoad(){PS=store(PKEY)||{};if(!PS.pid)PS.pid=Math.random().toString(36).slice(2,10);PS.rounds=PS.rounds||{};PS.ui=Object.assign({tool:"paint",pick:"A",after:true,cb:false},PS.ui||{});PS.offline=PS.offline||null;PS.seenAw=PS.seenAw||{};}
+function pSave(){store(PKEY,PS);pPresence();}
+function pCur(){if(GAME&&GAME.validated)return {m:GAME.m,t:GAME.t,k:kindOf(GAME.m,GAME.t),src:"net"};if(PS.offline)return {m:PS.offline.m,t:PS.offline.t,k:kindOf(PS.offline.m,PS.offline.t),src:"off"};return null;}
+function pGameKey(){return GAME&&GAME.validated?GAME.gid:(PS.offline?"off-"+PS.offline.seed:null);}
+function pEnsureG(){
+  const key=pGameKey();if(!key){PG=null;return;}
+  const seed=GAME&&GAME.validated?GAME.seed:PS.offline.seed,params=Object.assign({},DEF_PARAMS,GAME&&GAME.validated?GAME.params:{});
+  if(!PG||PG.seed!==seed||JSON.stringify(PG.params)!==JSON.stringify(params))PG=makeG(seed,params);
+  if(PS.gid!==key){PS.gid=key;PS.rounds={};PS.seenAw={};undoP=[];hintP=null;}
+}
+function pRaw(m){if(!PS.rounds[m])PS.rounds[m]={perim:encPerim(defaultPerim(PG,m)),attr:encAttr(new Array(N).fill(null)),sf:encPerim(new Array(N).fill(false)),inp:{},vs:{},vmsg:{}};const R=PS.rounds[m];R.vs=R.vs||{};R.vmsg=R.vmsg||{};if(!R.sf)R.sf=encPerim(new Array(N).fill(false));return R;}
+function pRound(m){if(m<1)return {perim:new Array(N).fill(true),attr:null,inp:{},vs:{}};const R=pRaw(m),cur=pCur(),raw=decPerim(R.perim);return {perim:cur&&cur.m===m&&cur.k!=="perim"?cleanPerim(PG,raw):raw,attr:decAttr(R.attr),sf:decPerim(R.sf),inp:R.inp||{},vs:R.vs,vmsg:R.vmsg};}
+function pStoreRound(m,T){const R=pRaw(m),cur=pCur();if(!cur||cur.k==="perim")R.perim=encPerim(T.perim);R.attr=encAttr(T.attr);R.sf=encPerim(T.sf);}
+let presT=null;
+function pPresence(){
+  if(!NET.room||!PS.team)return;clearTimeout(presT);
+  presT=setTimeout(()=>{
+    const cur=pCur();
+    if(!cur||!GAME||!GAME.validated)return NET.room.presence({r:"p",pid:PS.pid,team:PS.team.slice(0,40),gid:null}).catch(()=>{});
+    const R=cur.m>=1?pRaw(cur.m):{};const inp={};for(const k in (R.inp||{}))inp[k]=String(R.inp[k]).slice(0,14);
+    NET.room.presence({r:"p",pid:PS.pid,team:PS.team.slice(0,40),gid:GAME.gid,m:cur.m,t:cur.t,perim:R.perim||null,attr:R.attr||null,sf:R.sf||null,vs:R.vs||{},inp,ts:Date.now()}).catch(()=>{});
+  },300);
+}
+const editable=(cur,T,k)=>cur.k===k&&T.vs[k]!=="proposed"&&T.vs[k]!=="ok";
+function myStars(){const st=standings(GAME);const r=st.find(x=>x.pid===PS.pid);return r?r.stars:0;}
+function renderPlayer(){
+  const app=$("app");
+  if(!PS.team){
+    app.innerHTML=`<header class="top"><div class="brand"><h1>Le jeu de l’aménagement foncier</h1><p>Plateau d’équipe</p></div><div class="who"><button class="btn small" data-a="rules">Règles du jeu</button></div></header><div class="layout"><div class="card join"><div class="eyebrow">Rejoindre la partie</div><h2>Nom de votre équipe</h2><p>Le maître du jeu verra votre plateau sous ce nom.</p><label for="teamName" style="font:500 12px var(--f-mono)">NOM D’ÉQUIPE</label><input id="teamName" maxlength="40" placeholder="Ex. : Les remembreurs"><button class="btn primary big" data-a="join">Rejoindre</button></div></div>`;
+    return;
+  }
+  pEnsureG();const cur=pCur();
+  const status=NET.ready?(NET.db&&NET.room?`<span class="status on">Relié au maître du jeu</span>`:`<span class="status off">Hors ligne</span>`):`<span class="status">Connexion…</span>`;
+  const stars=GAME&&GAME.validated?`<span class="starcount" title="Étoiles gagnées">★ ${myStars()}</span>`:"";
+  const head=`<header class="top"><div class="brand"><h1>Le jeu de l’aménagement foncier</h1><p>Plateau d’équipe · 1 case = 10 ha</p></div><div class="who">Équipe <b>${esc(PS.team)}</b>${stars}${status}<button class="btn small" data-a="rules">Règles du jeu</button><button class="btn small" data-a="rename">Changer de nom</button></div></header>`;
+  if(!cur){
+    app.innerHTML=head+`<div class="layout"><div class="card join"><div class="eyebrow">En attente</div><h2>Le maître du jeu prépare la carte</h2><p>La carte de départ apparaîtra ici dès qu’il l’aura validée. Gardez cette page ouverte.</p>${NET.ready&&!NET.db?`<p><b>Version hors ligne.</b> Saisissez le numéro de carte annoncé par le maître du jeu (1 à 4).</p><div style="display:flex;gap:8px"><input id="offSeed" inputmode="numeric" placeholder="n° de carte" style="padding:6px 8px;border:1.5px solid var(--ink);width:140px"><button class="btn primary" data-a="offline">Charger la carte</button></div>`:""}</div></div>`;
+    return;
+  }
+  if(GAME&&GAME.ended){app.innerHTML=head+`<main class="layout one"><section class="col"><div class="card"><div class="eyebrow">Fin de la partie</div><h2>Classement final</h2>${podiumHTML(GAME,PS.pid)}</div></section></main>`;return;}
+  const {m,t,k}=cur,T=pRound(m),G=PG,isA=k==="attrib"||k==="bilan",after=m>=1&&isA?PS.ui.after:false,showSol=solView&&k==="bilan"&&GAME&&GAME.sol&&GAME.sol[m];
+  const TT=showSol?Object.assign({},T,{attr:autoSolve(G,m,T)}):T;
+  const offCtl=cur.src==="off"?`<span class="ctl"><button class="btn small" data-a="offprev">← Étape précédente</button><button class="btn small" data-a="offnext">Étape suivante →</button></span>`:"";
+  let h=head+stepperHTML(m)+tourbarHTML(m,t,offCtl);
+  h+=`<main class="layout"><section class="col"><div class="cartouche">${cartoucheHTML(G,m,t,T,{hideRate:k==="perim"||k==="safer"})}</div><div class="viewbar">`;
+  if(m>=1&&isA)h+=`<span><span class="lbl">Parcellaire</span><span class="seg"><button data-a="after" data-v="1" aria-pressed="${after}">Nouveau</button><button data-a="after" data-v="0" aria-pressed="${!after}">Ancien</button></span></span>`;
+  if(k==="bilan"&&GAME&&GAME.sol&&GAME.sol[m])h+=`<label class="toggle"><input type="checkbox" data-a="sol" ${solView?"checked":""}>Voir la meilleure solution</label>${showSol?`<p class="toolnote" style="flex-basis:100%;margin:0">${SOL_CRITERES}</p>`:""}`;
+  h+=`<label class="toggle"><input type="checkbox" data-a="cb" ${PS.ui.cb?"checked":""}>Mode daltonien (initiales)</label>`;
+  if(m>=1&&isA)h+=`<span class="inset"><small>Ancien parcellaire</small><canvas id="oldMini" aria-label="Ancien parcellaire"></canvas></span>`;
+  h+=`</div><div class="boardbox" id="bbox"><div class="board" id="board"></div></div>`;
+  if(m>=1&&isA)h+=`<div class="gauges" id="gauges"></div>`;
+  h+=`<div class="hoverinfo" id="hoverinfo">Survolez une case pour lire sa fiche.</div><div class="legend">${legendHTML(G,m,PS.ui.cb)}</div></section><aside class="panel">`;
+  const awd=GAME?awardsHTML(GAME,3):"";if(awd)h+=`<div class="card award"><h3>Récompenses</h3>${awd}</div>`;
+  if(hintP&&hintP.m===m)h+=`<div class="banner ${hintP.alert?"alert":""}" role="status"><b>${hintP.alert?"Alerte du maître du jeu":"Message du maître du jeu"}</b>${esc(hintP.text)}${hintP.cells&&hintP.cells.length?`<div class="row"><small>Cases signalées en orange sur la carte.</small></div>`:""}<div class="row"><button class="btn small" data-a="hintclose">Fermer</button></div></div>`;
+  if(m>=1&&flags(m).eol&&(k==="perim"||k==="attrib"))h+=`<div class="banner"><b>Conseil de la commission</b>${EOL_TIP}</div>`;
+  h+=contextCards(m);
+  h+=`<div class="card"><div class="eyebrow">${m===0?"Découverte":k==="bilan"?"Bilan de la manche":"Tour "+(t+1)+" · "+KIND[k].l}</div><p style="margin-top:8px">${tourText(m,k)}</p>${pTools(cur,T)}</div>`;
+  h+=lawCard(m)+`</aside></main><section class="below">${pBelow(G,m,k,TT,T)}</section>`;
+  h+=`<footer>Jeu pédagogique inspiré des figures 15 à 18 du mémoire « Canal Seine-Nord Europe : aménagements fonciers et agriculture ». Chaque agriculteur est propriétaire de toutes les terres qu’il cultive ; les bois appartiennent à d’autres propriétaires et, comme les centres d’exploitation, n’entrent dans aucun calcul. Références : Code rural et de la pêche maritime, art. L. 121-1 et s., L. 123-1 à L. 123-4, L. 123-24 à L. 123-26, R. 123-30 et s.</footer>`;
+  const keep=window.scrollY;app.innerHTML=h;window.scrollTo(0,keep);
+  pBoard();
+}
+function pBoard(){
+  const cur=pCur();if(!cur||!$("board"))return;const {m,k}=cur,T=pRound(m),G=PG,isA=k==="attrib"||k==="bilan";
+  const after=m>=1&&isA?PS.ui.after:false,showSol=solView&&k==="bilan"&&GAME&&GAME.sol&&GAME.sol[m];
+  const TT=showSol?Object.assign({},T,{attr:autoSolve(G,m,T)}):T;
+  setBoardSize($("bbox"),m);
+  $("board").innerHTML=boardHTML({G,m,T:TT,after:after||!!showSol,bold:k==="perim",colorblind:PS.ui.cb,hi:new Set(hintP&&hintP.m===m?hintP.cells||[]:[]),prev:dragS&&dragS.prev?dragS.prev:EMPTY});
+  if($("gauges"))$("gauges").innerHTML=gaugesHTML(G,m,TT);
+  if($("oldMini"))drawMini($("oldMini"),G,m,T,false,6);
+}
+function stepBox(T,k,label){
+  const st=T.vs[k];
+  if(st==="ok")return `<div class="pstat ok"><b>${label} : validé par le maître du jeu ✓</b><span class="toolnote">Verrouillé pour la suite de la manche.</span></div>`;
+  if(st==="proposed")return `<div class="pstat wait"><b>Envoyé : en attente du maître du jeu</b><button class="btn small" data-a="stepEdit" data-v="${k}">Reprendre ma proposition</button></div>`;
+  return `${st==="refused"?`<div class="pstat no"><b>Le maître du jeu a refusé ${STEP_LAB[k]}</b>${T.vmsg[k]?`<span>${esc(T.vmsg[k])}</span>`:""}<span class="toolnote">Modifiez, puis renvoyez.</span></div>`:""}<div class="tools"><button class="btn primary big" data-a="stepSend" data-v="${k}">${k==="perim"?"Valider le périmètre":k==="safer"?"Valider les réserves SAFER":"Valider mes nouvelles parcelles"}</button></div><p class="toolnote">Votre proposition est envoyée au maître du jeu, qui l’accepte ou la refuse.</p>`;
+}
+function pTools(cur,T){
+  const {m,k}=cur;if(m===0)return "";
+  if(k==="perim")return stepBox(T,"perim","Périmètre");
+  if(k==="safer")return `<p class="toolnote">Cliquez sur une case agricole du périmètre pour l’acheter, recliquez pour la rendre. Les centres, bois et terres bio ne sont pas à vendre.</p>`+stepBox(T,"safer","Réserves");
+  if(k==="apports")return `<p class="toolnote">Remplissez le tableau sous le plateau.</p>`;
+  if(k==="attrib"){
+    const C=compute(PG,m,T);const owners=OWNERS.filter(o=>C.own[o]&&C.own[o].d>0);
+    if(owners.indexOf(PS.ui.pick)<0)PS.ui.pick=owners[0];
+    const lock=!editable(cur,T,"attrib");
+    let h=`<h3 style="margin-top:12px">1. Choisissez un propriétaire</h3><div class="pickers">${owners.map(o=>{const a=ACT[o];return `<button class="pick" data-a="pick" data-v="${o}" aria-pressed="${PS.ui.pick===o}" style="--c:${a.color};--fc:${fgFor(a.color)}"><i>${PS.ui.cb?a.lab:""}</i>${a.nom}</button>`;}).join("")}</div>`;
+    h+=`<h3>2. Peignez sur la carte</h3><div class="tools"><button class="btn tool" data-a="tool" data-v="paint" aria-pressed="${PS.ui.tool==="paint"}">Pinceau</button><button class="btn tool" data-a="tool" data-v="rect" aria-pressed="${PS.ui.tool==="rect"}">Rectangle</button><button class="btn tool" data-a="tool" data-v="erase" aria-pressed="${PS.ui.tool==="erase"}">Gomme</button><button class="btn" data-a="undo" ${undoP.length&&!lock?"":"disabled"}>Annuler</button></div>`;
+    h+=`<div class="tools"><button class="btn small" data-a="clear" ${lock?"disabled":""}>Tout effacer</button>${m>1&&PS.rounds[m-1]?`<button class="btn small" data-a="prevsol" ${lock?"disabled":""}>Reprendre ma solution de la manche ${m-1}</button>`:""}</div><p class="toolnote">Les jauges sous la carte montrent ce qu’il reste à placer ; l’encart rappelle l’ancien parcellaire.</p>`;
+    return h+`<h3 style="margin-top:12px">3. Envoyez votre plan</h3>`+stepBox(T,"attrib","Nouvelles parcelles");
+  }
+  return "";
+}
+function pBelow(G,m,k,T,Traw){
+  let h="";
+  if(m===0)h+=`<div><div class="sec-title"><h2>Les exploitations au départ</h2><p>Distance mesurée en cases jusqu’au centre d’exploitation.</p></div>${exploitTable(G,0,null,false)}</div>`;
+  else if(k==="perim")h+=`<div><div class="sec-title"><h2>Votre périmètre en chiffres</h2></div>${perimTable(G,m,T)}</div><div><div class="sec-title"><h2>Les exploitations avant l’opération</h2></div>${exploitTable(G,m,T,false)}</div>`;
+  else if(k==="safer")h+=`<div>${saferTable(G,m,T)}</div>`;
+  else if(k==="apports")h+=`<div>${tour1HTML(G,m,T,!!(GAME&&GAME.reveal&&GAME.reveal[m])||!!(PS.rounds[m]&&PS.rounds[m].rv)||(PS.offline&&!GAME))}</div>`;
+  else if(k==="attrib")h+=`<div class="two"><div><div class="sec-title"><h2>Équivalence par propriétaire</h2></div>${ownerTable(G,m,T)}</div><div><div class="sec-title"><h2>Effet sur les exploitations</h2></div>${exploitTable(G,m,T,true)}</div></div>`;
+  else h+=`<div><div class="sec-title"><h2>Contrôles de la commission</h2></div>${checksHTML(G,m,Object.assign({},T,{vs:Traw.vs}))}</div><div class="two"><div><div class="sec-title"><h2>Propriétaires</h2></div>${ownerTable(G,m,T)}</div><div><div class="sec-title"><h2>Exploitations</h2></div>${exploitTable(G,m,T,true)}</div></div>`;
+  return h+fichesHTML(m);
+}
+function pApply(i,first){
+  const cur=pCur();if(!cur||cur.m<1)return false;const {m,k}=cur,G=PG,T=pRound(m);
+  if(k==="perim"){
+    if(!editable(cur,T,"perim")){if(first)flash(T.vs.perim==="ok"?"Périmètre validé : il est verrouillé.":"Périmètre envoyé : reprenez votre proposition pour le modifier.");return false;}
+    const why=perimEditable(G,m,i);if(why){if(first&&why!=="hidden")flash(why);return false;}
+    if(dragS.val===null)dragS.val=!T.perim[i];
+    if(T.perim[i]===dragS.val)return false;
+    T.perim[i]=dragS.val;if(!dragS.val){T.attr[i]=null;T.sf[i]=false;}pStoreRound(m,T);return true;
+  }
+  if(k==="safer"){
+    if(!editable(cur,T,"safer")){if(first)flash(T.vs.safer==="ok"?"Réserves validées : elles sont verrouillées.":"Réserves envoyées : reprenez votre proposition pour les modifier.");return false;}
+    if(!saferBuyable(G,m,T,i)){if(first)flash(G.cells[i].n==="S"?"Un centre d’exploitation n’est pas à vendre.":G.cells[i].n==="B"?"Les bois ne sont pas à vendre.":isBio(G,i)?"Les terres bio de Monsieur D ne sont pas à vendre.":!T.perim[i]?"Seules les parcelles du périmètre comptent.":"Cette parcelle n’est pas à vendre.");return false;}
+    if(dragS.val===null)dragS.val=!T.sf[i];
+    if(T.sf[i]===dragS.val)return false;T.sf[i]=dragS.val;pStoreRound(m,T);return true;
+  }
+  if(k==="attrib"){
+    if(!editable(cur,T,"attrib")){if(first)flash(T.vs.attrib==="ok"?"Nouvelles parcelles validées : elles sont verrouillées.":"Plan envoyé : reprenez votre proposition pour le modifier.");return false;}
+    if(!attributable(G,m,T,i)){
+      const c=G.cells[i];
+      if(first)flash(c.n==="B"?"Les bois appartiennent à d’autres propriétaires : ils ne sont pas redistribués.":c.n==="S"?"Le centre d’exploitation est un bâtiment : il reste à son propriétaire.":!T.perim[i]?"Case hors périmètre : elle ne change pas de propriétaire.":"Emprise du canal ou dépôt : attribuée au maître d’ouvrage.");
+      return false;
+    }
+    const v=PS.ui.tool==="erase"?null:PS.ui.pick;if(T.attr[i]===v)return false;T.attr[i]=v;pStoreRound(m,T);return true;
+  }
+  return false;
+}
+function pRectCells(a,b){const r0=Math.min(rowOf(a),rowOf(b)),r1=Math.max(rowOf(a),rowOf(b)),c0=Math.min(colOf(a),colOf(b)),c1=Math.max(colOf(a),colOf(b));const s=new Set();for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)s.add(at(r,c));return s;}
+function pPushUndo(){const cur=pCur();if(!cur)return;undoP.push(JSON.stringify(PS.rounds[cur.m]||null));if(undoP.length>50)undoP.shift();}
+const PA={
+  rules:()=>{openRules();return "keep";},
+  join:()=>{const v=($("teamName").value||"").trim();if(!v){$("teamName").focus();return;}PS.team=v.slice(0,40);pSave();},
+  rename:()=>{PS.team=null;pSave();},
+  offline:()=>{const s=parseInt(($("offSeed").value||"").replace(/\D/g,""),10);if(!VARIANTS[s])return;PS.offline={seed:s,m:0,t:0};pSave();},
+  offnext:()=>{const o=PS.offline;if(o.t<kinds(o.m).length-1)o.t++;else if(o.m<LASTM){o.m++;o.t=0;}pSave();},
+  offprev:()=>{const o=PS.offline;if(o.t>0)o.t--;else if(o.m>0){o.m--;o.t=kinds(o.m).length-1;}pSave();},
+  after:el=>{PS.ui.after=el.dataset.v==="1";pSave();},
+  cb:el=>{PS.ui.cb=el.checked;pSave();},
+  sol:el=>{solView=el.checked;},
+  pick:el=>{PS.ui.pick=el.dataset.v;if(PS.ui.tool==="erase")PS.ui.tool="paint";pSave();},
+  tool:el=>{PS.ui.tool=el.dataset.v;pSave();},
+  undo:()=>{const cur=pCur();if(!undoP.length)return;const s=JSON.parse(undoP.pop());if(s)PS.rounds[cur.m]=s;pSave();},
+  clear:()=>{const cur=pCur();pPushUndo();const T=pRound(cur.m);T.attr=new Array(N).fill(null);pStoreRound(cur.m,T);pSave();},
+  prevsol:()=>{const cur=pCur(),m=cur.m,P=PS.rounds[m-1];if(!P)return;pPushUndo();const T=pRound(m),pa=decAttr(P.attr);for(let i=0;i<N;i++)if(attributable(PG,m,T,i)&&pa[i]&&(pa[i]!=="SAFER"||flags(m).safer))T.attr[i]=pa[i];pStoreRound(m,T);pSave();flash("Solution de la manche "+(m-1)+" reprise : vérifiez les jauges.");},
+  stepSend:el=>{const cur=pCur(),R=pRaw(cur.m),k=el.dataset.v;R.vs[k]=cur.src==="off"?"ok":"proposed";R.vmsg[k]="";pSave();},
+  stepEdit:el=>{const cur=pCur(),R=pRaw(cur.m);R.vs[el.dataset.v]="draft";pSave();},
+  hintclose:()=>{hintP=null;}
+};
+function playerEvents(){
+  document.addEventListener("click",ev=>{if(MODE!=="player")return;const el=ev.target.closest("[data-a]");if(!el||el.disabled||el.type==="checkbox")return;const f=PA[el.dataset.a];if(!f)return;if(f(el)==="keep")return;renderPlayer();});
+  document.addEventListener("change",ev=>{if(MODE!=="player")return;const el=ev.target;if(el.type==="checkbox"&&el.dataset.a&&PA[el.dataset.a]){PA[el.dataset.a](el);renderPlayer();}});
+  document.addEventListener("keydown",ev=>{if(MODE!=="player")return;if(ev.key==="Enter"&&ev.target.id==="teamName"){PA.join();renderPlayer();}if(ev.key==="Enter"&&ev.target.id==="offSeed"){PA.offline();renderPlayer();}
+    if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"&&!(ev.target.matches&&ev.target.matches("input,textarea"))){ev.preventDefault();PA.undo();renderPlayer();}});
+  document.addEventListener("input",ev=>{if(MODE!=="player")return;const el=ev.target;if(!el.dataset||!el.dataset.in)return;const cur=pCur();if(!cur)return;const R=pRaw(cur.m);R.inp=Object.assign({},R.inp,{[el.dataset.in]:el.value});el.classList.remove("right","wrong");store(PKEY,PS);pPresence();});
+  document.addEventListener("pointerdown",ev=>{
+    if(MODE!=="player")return;const el=ev.target.closest&&ev.target.closest("#board .cell");if(!el)return;ev.preventDefault();
+    const cur=pCur();if(!cur||cur.m<1||["perim","safer","attrib"].indexOf(cur.k)<0)return;const i=+el.dataset.i;
+    if(cur.k==="attrib"&&!PS.ui.after)PS.ui.after=true;
+    pPushUndo();
+    if(cur.k==="attrib"&&PS.ui.tool==="rect"&&editable(cur,pRound(cur.m),"attrib")){dragS={rect:true,start:i,last:i,prev:pRectCells(i,i)};pBoard();return;}
+    dragS={val:null,last:i};if(pApply(i,true))pBoard();else undoP.pop();
+  });
+  document.addEventListener("pointermove",ev=>{
+    if(MODE!=="player"||!dragS)return;const el=document.elementFromPoint(ev.clientX,ev.clientY);const c=el&&el.closest&&el.closest("#board .cell");if(!c)return;const i=+c.dataset.i;if(i===dragS.last)return;dragS.last=i;
+    if(dragS.rect){dragS.prev=pRectCells(dragS.start,i);pBoard();return;}
+    if(pApply(i,false))pBoard();
+  });
+  document.addEventListener("pointerup",()=>{
+    if(MODE!=="player"||!dragS)return;const d=dragS;dragS=null;
+    if(d.rect){const cur=pCur(),T=pRound(cur.m),v=PS.ui.tool==="erase"?null:PS.ui.pick;let n=0;for(const i of d.prev)if(attributable(PG,cur.m,T,i)){T.attr[i]=v;n++;}pStoreRound(cur.m,T);if(!n)flash("Aucune case attribuable dans ce rectangle.");}
+    pSave();renderPlayer();
+  });
+  document.addEventListener("pointerover",ev=>{if(MODE!=="player"||dragS)return;const c=ev.target.closest&&ev.target.closest("#board .cell");if(!c||flashT)return;const cur=pCur();if(!cur)return;$("hoverinfo").textContent=hoverText(PG,cur.m,pRound(cur.m),+c.dataset.i,cur.m>=1&&(cur.k==="attrib"||cur.k==="bilan")&&PS.ui.after);});
+  window.addEventListener("resize",()=>{if(MODE==="player")pBoard();});
+}
+function onAssist(msg){
+  if(MODE!=="player")return;const d=msg&&msg.data;if(!d||d.pid!==PS.pid||!GAME||d.gid!==GAME.gid)return;
+  const cur=pCur();if(!cur||d.m!==cur.m)return;
+  if(d.kind==="hint")hintP={m:d.m,text:String(d.text||"").slice(0,600),cells:Array.isArray(d.cells)?d.cells.filter(x=>Number.isInteger(x)&&x>=0&&x<N).slice(0,12):[]};
+  else if(d.kind==="solution"&&typeof d.attr==="string"){pPushUndo();const T=pRound(cur.m),a=decAttr(d.attr);for(let i=0;i<N;i++)if(attributable(PG,cur.m,T,i))T.attr[i]=a[i];pStoreRound(cur.m,T);const R=pRaw(cur.m);if(R.vs.attrib!=="ok")R.vs.attrib="draft";hintP={m:cur.m,text:"Le maître du jeu vous a envoyé la meilleure solution (le moins d’îlots, du côté du canal de chaque centre d’exploitation, au plus près de celui-ci, aux formes les plus simples). Le bouton Annuler permet de revenir à votre version.",cells:[]};PS.ui.after=true;}
+  else if(d.kind==="reveal"){pRaw(cur.m).rv=true;hintP={m:cur.m,text:"Le maître du jeu affiche la correction du calcul des apports pour votre équipe.",cells:[]};}
+  else if(d.kind==="valid"&&STEP_LAB[d.step]){const R=pRaw(cur.m);
+    if(d.ok){R.vs[d.step]="ok";R.vmsg[d.step]="";hintP={m:cur.m,alert:!!d.alert,text:d.alert?String(d.alert).slice(0,600):`Le maître du jeu valide ${STEP_LAB[d.step]}.`,cells:Array.isArray(d.cells)?d.cells.filter(x=>Number.isInteger(x)&&x>=0&&x<N).slice(0,12):[]};}
+    else{R.vs[d.step]="refused";R.vmsg[d.step]=String(d.text||"").slice(0,400);hintP=null;}}
+  store(PKEY,PS);pPresence();renderPlayer();
+}
+function checkNewAwards(){
+  if(MODE!=="player"||!GAME||!GAME.aw)return;
+  for(const k in GAME.aw){if(PS.seenAw[k])continue;PS.seenAw[k]=1;const a=GAME.aw[k];
+    const mine=(a.pids||[]).indexOf(PS.pid)>=0;const man=k.endsWith(".manche");
+    hintP={m:GAME.m,text:mine?`Bravo : votre équipe remporte ${a.label.toLowerCase()} (${man?"★★★":"★"}) !`:`${a.label} : remporté par ${(a.teams||[]).join(", ")} (${fmt(a.score,1)} pts).`,cells:[]};}
+  store(PKEY,PS);
+}
+
+/* =========================================================
+   MODE MAÎTRE DU JEU
+   ========================================================= */
+const MKEY="afaf6-maitre";
+let MS=null,MG=null,teams={},selPid=null,confirmNew=false,confirmEnd=false;
+function mLoad(){MS=store(MKEY)||{};if(!VARIANTS[MS.proposal])MS.proposal=1;MS.ui=Object.assign({view:"origin",cb:false},MS.ui||{});}
+function mSave(){store(MKEY,MS);}
+function mGame(){return GAME&&GAME.validated?GAME:(MS.local&&MS.local.validated?MS.local:null);}
+function mEnsureG(){const g=mGame();const seed=g?g.seed:MS.proposal,params=Object.assign({},DEF_PARAMS,g?g.params:MS.params||{});if(!MG||MG.seed!==seed||JSON.stringify(MG.params)!==JSON.stringify(params))MG=makeG(seed,params);}
+let writeChain=Promise.resolve();
+function mWrite(doc){
+  doc.rev=((GAME&&GAME.gid===doc.gid&&GAME.rev)||doc.rev||0)+1;
+  if(NET.db){
+    const snap=JSON.parse(JSON.stringify(doc));
+    writeChain=writeChain.then(()=>NET.db.doc("afaf/partie").set(snap)).catch(e=>{flash("Écriture refusée : "+(e&&e.code||"erreur"));});
+    if(NET.room)NET.room.emit("etat",{gid:snap.gid,rev:snap.rev}).catch(()=>{});
+    GAME=snap;
+  }else{MS.local=doc;mSave();}
+}
+const mRef=m=>({perim:cleanPerim(MG,defaultPerim(MG,m)),attr:null,inp:{},sf:null,vs:{}});
+const teamT=(tm,m)=>({perim:(()=>{const p=decPerim(tm.perim),g=mGame();return g&&g.m===m&&kindOf(m,g.t)!=="perim"?cleanPerim(MG,p):p;})(),attr:decAttr(tm.attr),sf:tm.sf?decPerim(tm.sf):new Array(N).fill(false),inp:tm.inp||{},vs:tm.vs||{}});
+function teamCountHTML(){const n=Object.keys(teams).length;return `<span class="status ${n?"on":""}">${n} équipe${n>1?"s":""} connectée${n>1?"s":""}</span>`;}
+/* Points du tour en cours, puis vainqueurs ; enregistrés dans la partie */
+function scoreTour(g){
+  const m=g.m,k=kindOf(m,g.t);if(m<1||["perim","safer","apports","attrib"].indexOf(k)<0)return g;
+  const sc=JSON.parse(JSON.stringify(g.sc||{})),key=m+"."+k;let best=-1,bp=[];
+  for(const pid in teams){const tm=teams[pid];if(tm.m!==m)continue;const s=tourScore(MG,m,k,teamT(tm,m));
+    sc[pid]=sc[pid]||{team:tm.team,s:{}};sc[pid].team=tm.team;sc[pid].s[key]=s;
+    if(s>best+1e-9){best=s;bp=[pid];}else if(Math.abs(s-best)<1e-9)bp.push(pid);}
+  g.sc=sc;
+  if(best>0){g.aw=Object.assign({},g.aw,{[key]:{pids:bp,teams:bp.map(p=>sc[p].team),score:best,label:`Manche ${m} · ${KIND[k].l}`,at:Date.now()}});}
+  return g;
+}
+function scoreManche(g,m){
+  const sc=g.sc||{};let best=-1,bp=[];
+  for(const pid in sc){let s=0;for(const key in sc[pid].s)if(key.split(".")[0]===String(m))s+=sc[pid].s[key];if(s>best+1e-9){best=s;bp=[pid];}else if(Math.abs(s-best)<1e-9&&s>0)bp.push(pid);}
+  if(best>0)g.aw=Object.assign({},g.aw,{[m+".manche"]:{pids:bp,teams:bp.map(p=>sc[p].team),score:round1(best),label:`Manche ${m}`,at:Date.now()+1}});
+  return g;
+}
+function renderMaster(){
+  mEnsureG();const g=mGame(),app=$("app");
+  const dbs=NET.ready?(NET.db?`<span class="status on">Synchro active</span>`:`<span class="status off">Synchro indisponible</span>`):`<span class="status">Connexion…</span>`;
+  let h=`<header class="top"><div class="brand"><h1>Maître du jeu</h1><p>Le jeu de l’aménagement foncier · 1 case = 10 ha</p></div><div class="who">${dbs}<span id="teamCount">${teamCountHTML()}</span><label class="toggle"><input type="checkbox" data-m="cb" ${MS.ui.cb?"checked":""}>Mode daltonien</label><button class="btn small" data-m="rules">Règles du jeu</button></div></header>`;
+  if(NET.ready&&!NET.canEdit&&NET.user){app.innerHTML=h+`<div class="layout"><div class="card"><h2>Réservé à l’organisateur</h2><p>Cet écran pilote la partie : il est réservé au propriétaire de la page et à ses éditeurs. <a href="#joueur">Ouvrir un plateau d’équipe</a>.</p></div></div>`;return;}
+  if(!g){
+    h+=stepperHTML(0);
+    h+=`<main class="layout"><section class="col"><div class="cartouche"><div><small>Proposition ${MG.seed} sur 4</small><strong>${VARIANTS[MG.seed]}</strong></div><div><small>Statut</small><strong>Non validée <span class="pill warn">les équipes attendent</span></strong></div></div><div class="boardbox" id="bbox"><div class="board" id="board"></div></div><div class="hoverinfo" id="hoverinfo">Survolez une case pour lire sa fiche.</div><div class="legend">${legendHTML(MG,0,MS.ui.cb)}</div></section>
+    <aside class="panel"><div class="card"><div class="eyebrow">Préparation</div><h2>Choisir la carte de départ</h2><p>La carte reprend la zone d’étude du mémoire (figures 15 à 18) : mêmes parcelles, mêmes centres d’exploitation, même bois. Les autres propositions en sont des versions retournées.</p><p>Une fois validée, elle apparaît sur les plateaux de toutes les équipes.</p><div class="tools"><button class="btn primary big" data-m="validate">Valider cette carte</button><button class="btn big" data-m="another">Proposer une autre carte</button></div>${NET.ready&&!NET.db?`<p class="toolnote"><b>Synchro indisponible :</b> les équipes devront saisir le numéro de carte ${MG.seed} sur leur plateau.</p>`:""}</div><div class="card" id="teamsPanel">${mTeamsPanel()}</div></aside></main>`;
+    h+=`<section class="below"><div><div class="sec-title"><h2>Les exploitations de cette carte</h2></div>${exploitTable(MG,0,null,false)}</div></section>`;
+    app.innerHTML=h;mBoard();return;
+  }
+  if(g.ended){
+    h+=`<main class="layout one"><section class="col"><div class="card"><div class="eyebrow">Fin de la partie</div><h2>Classement final</h2>${podiumHTML(g,null)}<div class="tools"><button class="btn" data-m="resume">Reprendre la partie</button><button class="btn danger" data-m="newgame">${confirmNew?"Confirmer : nouvelle partie":"Nouvelle partie"}</button></div></div></section></main>`;
+    app.innerHTML=h;return;
+  }
+  const m=g.m,t=g.t,k=kindOf(m,t),last=t>=kinds(m).length-1;
+  const nav=`<span class="ctl"><button class="btn small" data-m="prevT" ${m===0?"disabled":""}>← Tour précédent</button><button class="btn small primary" data-m="nextT" ${m===LASTM&&last?"disabled":""}>${m===0?"Commencer la manche 1 →":last?"Manche suivante →":"Tour suivant →"}</button><button class="btn small" data-m="prevM" ${m===0?"disabled":""}>Manche précédente</button><button class="btn small" data-m="nextM" ${m===LASTM?"disabled":""}>Manche suivante</button><button class="btn small danger" data-m="endgame">${confirmEnd?"Confirmer : fin de jeu":"Fin de jeu"}</button></span>`;
+  h+=stepperHTML(m)+tourbarHTML(m,t,nav);
+  h+=`<main class="layout"><section class="col"><div class="cartouche" id="mcart"></div><div class="viewbar" id="mview"></div><div class="boardbox" id="bbox"><div class="board" id="board"></div></div><div class="gauges" id="mgauges" hidden></div><div class="hoverinfo" id="hoverinfo">Survolez une case pour lire sa fiche.</div><div class="legend">${legendHTML(MG,m,MS.ui.cb)}</div></section><aside class="panel">`;
+  const awd=awardsHTML(g,4);if(awd)h+=`<div class="card award"><h3>Récompenses</h3>${awd}</div>`;
+  h+=contextCards(m)+`<div class="card"><div class="eyebrow">${m===0?"Découverte":k==="bilan"?"Bilan":"Tour "+(t+1)+" · "+KIND[k].l}</div><p style="margin-top:8px">${tourText(m,k)}</p>`;
+  if(k==="perim")h+=`<p class="toolnote">Les équipes définissent leur périmètre sans aide puis vous l’envoient. Si un périmètre inclut un centre d’exploitation, un bois ou des terres bio, vous pouvez l’accepter quand même : une alerte part alors vers l’équipe.</p>`;
+  if(k==="safer")h+=`<p class="toolnote">Annoncez à l’oral le choix à faire : des réserves égales aux besoins de l’ouvrage, ou inférieures.</p>`;
+  if(k==="apports")h+=`<div class="tools"><button class="btn ${g.reveal&&g.reveal[m]?"":"primary"}" data-m="reveal">${g.reveal&&g.reveal[m]?"Masquer la correction":"Afficher la correction à toutes les équipes"}</button></div>`;
+  if(k==="bilan")h+=`<div class="tools"><button class="btn ${g.sol&&g.sol[m]?"":"primary"}" data-m="solall">${g.sol&&g.sol[m]?"Retirer la meilleure solution des plateaux":"Montrer la meilleure solution à toutes les équipes"}</button></div>`;
+  if(m>=1&&flags(m).eol)h+=`<div class="banner"><b>Conseil affiché aux équipes</b>${EOL_TIP}</div>`;
+  h+=`<p class="toolnote">Les points du tour sont comptés quand vous passez au tour suivant.</p></div>`+questionsCards(m)+`<div class="card"><h3>Partie</h3><p class="toolnote">${esc(VARIANTS[g.seed])} (n° ${g.seed}). ${NET.db?"Les équipes ouvrent cette page avec #joueur à la fin du lien.":"Sans synchro, les équipes saisissent ce numéro sur leur plateau."}</p><div class="tools"><button class="btn small" data-m="params">Paramètres</button><button class="btn small" data-m="ranking">Classement provisoire</button><button class="btn small danger" data-m="newgame">${confirmNew?"Confirmer : nouvelle partie":"Nouvelle partie"}</button></div></div></aside></main>`;
+  h+=`<section class="below"><div id="teamsSec"></div><div id="selSec"></div>${fichesHTML(m)}</section>`;
+  app.innerHTML=h;mLive();
+}
+function mTeamsPanel(){const ids=Object.keys(teams);return `<h3>Équipes connectées</h3>${ids.length?`<ul class="qs">${ids.map(p=>`<li>${esc(teams[p].team)}</li>`).join("")}</ul>`:`<p class="toolnote">Aucune équipe pour l’instant. Partagez le lien de cette page en ajoutant #joueur à la fin.</p>`}`;}
+function vsPill(st,lab){return st==="ok"?`<span class="pill ok">${lab} validé</span>`:st==="proposed"?`<span class="pill warn">${lab} proposé</span>`:st==="refused"?`<span class="pill bad">${lab} refusé</span>`:`<span class="pill neutral">${lab} en cours</span>`;}
+function teamSummary(tm,m,k){
+  if(m<1)return `<span class="pill neutral">découverte de la carte</span>`;
+  if(tm.m!==m)return `<span class="pill neutral">pas encore à jour</span>`;
+  const T=teamT(tm,m),p=[];
+  if(k==="perim"){const C=compute(MG,m,T),f=forbiddenIn(MG,m,T);p.push(vsPill(T.vs.perim,"périmètre"));p.push(`<span class="pill neutral">${C.nP} cases</span>`);if(f.centres.length)p.push(`<span class="pill bad">${f.centres.length} centre(s) inclus</span>`);if(f.bois.length)p.push(`<span class="pill bad">bois inclus</span>`);if(f.bio.length)p.push(`<span class="pill bad">bio inclus</span>`);}
+  if(k==="safer"){const C=compute(MG,m,Object.assign({},T,{attr:null}));p.push(vsPill(T.vs.safer,"réserves"));p.push(`<span class="pill neutral">${fmt(C.Sv,0)} pts · ${fmt(C.Sv/Math.max(empValue(MG,m),1)*100,0)} % de l’emprise</span>`);}
+  if(k==="apports"){const s=inputsScore(MG,m,T);p.push(`<span class="pill ${s.ok===s.n?"ok":s.ok?"warn":"neutral"}">calculs justes ${s.ok}/${s.n}</span>`);}
+  if(k==="attrib"||k==="bilan"){const C=compute(MG,m,T);p.push(vsPill(T.vs.attrib,"plan"));p.push(`<span class="pill ${C.unassigned?"warn":"ok"}">placé ${C.slots-C.unassigned}/${C.slots}</span>`);p.push(`<span class="pill ${C.eqOk===C.eqN?"ok":"bad"}">équivalence ${C.eqOk}/${C.eqN}</span>`);}
+  if(["perim","safer","apports","attrib"].indexOf(k)>=0)p.push(`<span class="pill neutral">≈ ${fmt(tourScore(MG,m,k,T),1)} pts</span>`);
+  return p.join("");
+}
+function mTeamsSection(m,t){
+  const k=kindOf(m,t),ids=Object.keys(teams).sort((a,b)=>String(teams[a].team).localeCompare(String(teams[b].team)));
+  let h=`<div class="sec-title"><h2>Plateaux des équipes</h2><p>Mis à jour en direct. « Voir » affiche le plateau en grand ; validez ou refusez les propositions ; « Aide » envoie un indice ; « Solution » leur envoie la meilleure solution (ils peuvent annuler).</p></div>`;
+  if(!ids.length)return h+`<div class="empty">Aucune équipe connectée. ${NET.room?"Les équipes ouvrent le lien de cette page suivi de #joueur.":"La présence des équipes n’est pas disponible sans synchro."}</div>`;
+  h+=`<div class="teams">`;
+  for(const p of ids){const tm=teams[p],up=tm.m===m,vs=tm.vs||{};
+    let btns=`<button class="btn small" data-m="sel" data-v="${esc(p)}">${selPid===p?"Fermer":"Voir"}</button>`;
+    if(m>=1&&up&&STEP_LAB[k]&&vs[k]==="proposed")btns+=`<button class="btn small primary" data-m="stepOk" data-v="${esc(p)}">Accepter</button><button class="btn small danger" data-m="stepNo" data-v="${esc(p)}">Refuser</button>`;
+    if(m>=1&&up&&k!=="perim"&&k!=="bilan")btns+=`<button class="btn small" data-m="hint" data-v="${esc(p)}">Aide</button>`;
+    if(m>=1&&up&&k==="apports")btns+=`<button class="btn small" data-m="revealOne" data-v="${esc(p)}">Correction</button>`;
+    if(m>=1&&up&&k==="attrib")btns+=`<button class="btn small" data-m="solOne" data-v="${esc(p)}">Solution</button>`;
+    h+=`<div class="team ${selPid===p?"sel":""}"><div class="h"><b>${esc(tm.team)}</b><small style="font:500 11px var(--f-mono);color:var(--muted)">${up?(m>=1?"M"+m+" · "+KIND[kindOf(m,tm.t)].l:"carte"):"—"}</small></div><canvas data-mini="${esc(p)}" aria-label="Plateau de ${esc(tm.team)}"></canvas><div class="stats">${teamSummary(tm,m,k)}</div><div class="btns">${btns}</div></div>`;}
+  return h+`</div>`;
+}
+function selSecHTML(m,t){const k=kindOf(m,t),sel=selPid&&teams[selPid];if(!sel||m<1||sel.m!==m)return "";const T=teamT(sel,m);
+  if(k==="perim")return `<div><div class="sec-title"><h2>${esc(sel.team)} · périmètre proposé</h2></div>${perimTable(MG,m,T)}</div>`;
+  if(k==="safer")return `<div>${saferTable(MG,m,T)}</div>`;
+  if(k==="apports")return `<div>${tour1HTML(MG,m,T,true)}</div>`;
+  return `<div class="two"><div><div class="sec-title"><h2>${esc(sel.team)} · équivalence</h2></div>${ownerTable(MG,m,T)}</div><div><div class="sec-title"><h2>${esc(sel.team)} · exploitations</h2></div>${exploitTable(MG,m,T,true)}</div></div>`;}
+function mCurrentView(){
+  const g=mGame(),m=g.m,k=kindOf(m,g.t),sel=selPid&&teams[selPid]&&teams[selPid].m===m?teams[selPid]:null;
+  if(m<1)return {T:null,after:false,sel:null};
+  if(sel)return {T:teamT(sel,m),after:k==="attrib"||k==="bilan",sel};
+  const ref=mRef(m);if(MS.ui.view==="solution")return {T:Object.assign({},ref,{attr:autoSolve(MG,m,ref)}),after:true,sel:null,sol:true};
+  return {T:ref,after:false,sel:null};
+}
+function mLive(){
+  if(MODE!=="master")return;const g=mGame();
+  if($("teamCount"))$("teamCount").innerHTML=teamCountHTML();
+  if(!g){if($("teamsPanel"))$("teamsPanel").innerHTML=mTeamsPanel();return;}
+  if(g.ended)return;
+  const m=g.m,t=g.t,V=mCurrentView(),k=kindOf(m,t);
+  if($("mcart"))$("mcart").innerHTML=m>=1?cartoucheHTML(MG,m,t,V.T,{noEq:!(V.sel||V.sol)}):cartoucheHTML(MG,0,0,null);
+  if($("mview"))$("mview").innerHTML=V.sel?`<span class="lbl">Plateau de l’équipe</span><b style="font:700 18px var(--f-display);text-transform:uppercase">${esc(V.sel.team)}</b>${STEP_LAB[k]?vsPill((V.sel.vs||{})[k],k==="perim"?"périmètre":k==="safer"?"réserves":"plan"):""}<button class="btn small" data-m="unsel">Revenir au plateau de référence</button>`:(m>=1?`<span><span class="lbl">Plateau de référence</span><span class="seg"><button data-m="view" data-v="origin" aria-pressed="${!V.sol}">Carte d’origine</button><button data-m="view" data-v="solution" aria-pressed="${!!V.sol}">Meilleure solution</button></span></span>${V.sol?`<p class="toolnote" style="flex-basis:100%;margin:0">${SOL_CRITERES}</p>`:""}`:"");
+  const ge=$("mgauges");if(ge){const show=m>=1&&(V.sel?(k==="attrib"||k==="bilan"):!!V.sol);ge.hidden=!show;ge.innerHTML=show?gaugesHTML(MG,m,V.T):"";}
+  mBoard();
+  if($("teamsSec"))$("teamsSec").innerHTML=mTeamsSection(m,t);
+  if($("selSec"))$("selSec").innerHTML=selSecHTML(m,t);
+  mMinis();
+}
+function mBoard(){
+  if(!$("board"))return;const g=mGame();
+  if(!g){setBoardSize($("bbox"),0);$("board").innerHTML=boardHTML({G:MG,m:0,T:null,after:false,colorblind:MS.ui.cb});return;}
+  const V=mCurrentView();setBoardSize($("bbox"),g.m);
+  $("board").innerHTML=boardHTML({G:MG,m:g.m,T:V.T,after:V.after,bold:kindOf(g.m,g.t)==="perim",colorblind:MS.ui.cb});
+}
+function mMinis(){const g=mGame();if(!g)return;document.querySelectorAll("canvas[data-mini]").forEach(cv=>{const tm=teams[cv.dataset.mini];if(!tm)return;const m=g.m,k=kindOf(m,g.t);if(m<1||tm.m!==m){drawMini(cv,MG,0,null,false);return;}drawMini(cv,MG,m,teamT(tm,m),k==="attrib"||k==="bilan");});}
+function mAssist(pid,data){if(!NET.room){flash("Envoi impossible : synchro indisponible.");return;}const g=mGame();NET.room.emit("aide",Object.assign({pid,gid:g.gid,m:g.m},data)).then(()=>flash("Envoyé à "+(teams[pid]?teams[pid].team:"l’équipe")+".")).catch(e=>flash("Envoi refusé : "+(e&&e.code||"erreur")));}
+function advance(g,dir){
+  // dir : +1 tour suivant, -1 tour précédent, "M+" manche suivante, "M-" manche précédente
+  g=Object.assign({},g);g.lt=Object.assign({},g.lt);
+  if(dir===1||dir==="M+"){g=scoreTour(g);}
+  if(dir===1){if(g.m===0){g.m=1;g.t=0;}else if(g.t<kinds(g.m).length-1)g.t++;else if(g.m<LASTM){g=scoreManche(g,g.m);g.m++;g.t=0;}}
+  else if(dir===-1){if(g.m===0)return g;if(g.t>0)g.t--;else if(g.m>1){g.m--;g.t=kinds(g.m).length-1;}else{g.m=0;g.t=0;}}
+  else if(dir==="M+"){if(g.m>=LASTM)return g;if(g.m>=1)g=scoreManche(g,g.m);g.lt[g.m]=g.t;g.m++;g.t=0;}
+  else if(dir==="M-"){if(g.m<=0)return g;g.m--;g.t=g.m===0?0:((g.lt[g.m]!=null)?g.lt[g.m]:kinds(g.m).length-1);}
+  g.lt[g.m]=g.t;return g;
+}
+const MA={
+  rules:()=>{openRules();return "keep";},
+  cb:el=>{MS.ui.cb=el.checked;mSave();},
+  another:()=>{MS.proposal=MS.proposal%4+1;mSave();},
+  validate:()=>{const v=MS.proposal;teams={};mWrite({v:6,gid:v+"-"+Date.now().toString(36),seed:v,validated:true,m:0,t:0,lt:{},reveal:{},sol:{},sc:{},aw:{},ended:false,params:Object.assign({},DEF_PARAMS,MS.params||{}),at:Date.now()});},
+  nextT:()=>{mWrite(advance(mGame(),1));},
+  prevT:()=>{mWrite(advance(mGame(),-1));},
+  nextM:()=>{mWrite(advance(mGame(),"M+"));},
+  prevM:()=>{mWrite(advance(mGame(),"M-"));},
+  endgame:()=>{if(!confirmEnd){confirmEnd=true;setTimeout(()=>{confirmEnd=false;if(MODE==="master")renderMaster();},4000);return;}confirmEnd=false;let g=scoreTour(Object.assign({},mGame()));if(g.m>=1)g=scoreManche(g,g.m);g.ended=true;mWrite(g);},
+  resume:()=>{mWrite(Object.assign({},mGame(),{ended:false}));},
+  ranking:()=>{openModal(`<h2>Classement provisoire</h2>${podiumHTML(mGame(),null)}<div class="row"><button class="btn" data-m="close">Fermer</button></div>`);return "keep";},
+  reveal:()=>{const g=Object.assign({},mGame());g.reveal=Object.assign({},g.reveal,{[g.m]:!(g.reveal&&g.reveal[g.m])});mWrite(g);},
+  solall:()=>{const g=Object.assign({},mGame());g.sol=Object.assign({},g.sol,{[g.m]:!(g.sol&&g.sol[g.m])});mWrite(g);},
+  view:el=>{MS.ui.view=el.dataset.v;mSave();return "live";},
+  sel:el=>{selPid=selPid===el.dataset.v?null:el.dataset.v;if(selPid)window.scrollTo({top:0,behavior:"smooth"});return "live";},
+  unsel:()=>{selPid=null;return "live";},
+  stepOk:el=>{
+    const pid=el.dataset.v,tm=teams[pid],g=mGame();if(!tm)return "keep";const k=kindOf(g.m,g.t);
+    if(k==="perim"){const f=forbiddenIn(MG,g.m,teamT(tm,g.m)),ft=forbiddenText(f);
+      if(ft){const cells=f.centres.concat(f.bio,f.bois.slice(0,3));
+        openModal(`<h2>Périmètre de ${esc(tm.team)}</h2><p><b>Attention :</b> ce périmètre inclut ${esc(ft)}. Un centre d’exploitation est un bâtiment qui ne s’échange pas ; les bois n’appartiennent pas aux agriculteurs ; les terres bio de Monsieur D perdraient leur certification si elles changeaient de mains.</p><p>Vous pouvez l’accepter quand même : l’alerte ci-dessous sera envoyée à l’équipe.</p><textarea id="alertText">Alerte : votre périmètre inclut ${esc(ft)}. Ces cases ne devraient pas être échangées. Le maître du jeu accepte votre périmètre, mais vous perdez des points sur ce tour.</textarea><div class="row"><button class="btn primary" data-m="sendOkAlert" data-v="${esc(pid)}" data-cells="${cells.join(",")}">Accepter et envoyer l’alerte</button><button class="btn danger" data-m="stepNoFromAlert" data-v="${esc(pid)}">Refuser plutôt</button><button class="btn" data-m="close">Annuler</button></div>`);
+        return "keep";}}
+    mAssist(pid,{kind:"valid",step:k,ok:true});return "keep";
+  },
+  sendOkAlert:el=>{const g=mGame(),cells=(el.dataset.cells||"").split(",").filter(Boolean).map(Number);mAssist(el.dataset.v,{kind:"valid",step:kindOf(g.m,g.t),ok:true,alert:$("alertText").value.slice(0,600),cells});closeModal();return "keep";},
+  stepNoFromAlert:el=>{closeModal();return MA.stepNo(el);},
+  stepNo:el=>{const tm=teams[el.dataset.v],g=mGame();if(!tm)return "keep";const k=kindOf(g.m,g.t);openModal(`<h2>Refuser ${esc(STEP_LAB[k])} de ${esc(tm.team)}</h2><p>Message facultatif pour l’équipe (sans donner la réponse).</p><textarea id="refuseText" placeholder="Ex. : revoyez les cases qui ne s’échangent pas."></textarea><div class="row"><button class="btn primary" data-m="sendNo" data-v="${esc(el.dataset.v)}">Envoyer le refus</button><button class="btn" data-m="close">Annuler</button></div>`);return "keep";},
+  sendNo:el=>{const g=mGame();mAssist(el.dataset.v,{kind:"valid",step:kindOf(g.m,g.t),ok:false,text:$("refuseText").value.slice(0,400)});closeModal();return "keep";},
+  hint:el=>{
+    const pid=el.dataset.v,tm=teams[pid],g=mGame();if(!tm)return "keep";
+    if(tm.m!==g.m){flash("Le plateau de cette équipe n’est pas encore à jour.");return "keep";}
+    const hnt=makeHint(MG,g.m,kindOf(g.m,g.t),teamT(tm,g.m));
+    openModal(`<h2>Aide pour ${esc(tm.team)}</h2><p>Indice préparé à partir de leur plateau. Modifiez-le si besoin avant de l’envoyer.</p><textarea id="hintText">${esc(hnt.text)}</textarea><p class="toolnote">${hnt.cells.length?"Cases mises en évidence chez eux : "+hnt.cells.map(coord).join(", "):"Aucune case mise en évidence."}</p><div class="row"><button class="btn primary" data-m="sendhint" data-v="${esc(pid)}" data-cells="${hnt.cells.join(",")}">Envoyer l’aide</button><button class="btn" data-m="close">Annuler</button></div>`);
+    return "keep";
+  },
+  sendhint:el=>{const cells=(el.dataset.cells||"").split(",").filter(Boolean).map(Number);mAssist(el.dataset.v,{kind:"hint",text:$("hintText").value.slice(0,600),cells});closeModal();return "keep";},
+  solOne:el=>{const pid=el.dataset.v,tm=teams[pid],g=mGame();if(!tm||tm.m!==g.m){flash("Le plateau de cette équipe n’est pas encore à jour.");return "keep";}mAssist(pid,{kind:"solution",attr:encAttr(autoSolve(MG,g.m,teamT(tm,g.m)))});return "keep";},
+  revealOne:el=>{mAssist(el.dataset.v,{kind:"reveal"});return "keep";},
+  close:()=>{closeModal();return "keep";},
+  newgame:()=>{if(!confirmNew){confirmNew=true;setTimeout(()=>{confirmNew=false;if(MODE==="master")renderMaster();},4000);return;}confirmNew=false;MS.local=null;mSave();const g=mGame();if(g&&NET.db)mWrite(Object.assign({},g,{validated:false}));teams={};selPid=null;},
+  params:()=>{const p=MG.params;const f=(id,l,v)=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" inputmode="decimal" value="${v}"></div>`;
+    openModal(`<h2>Paramètres</h2><p>Valeurs pédagogiques, appliquées aussitôt à tous les plateaux.</p>${f("p-tol","Tolérance d’équivalence globale en valeur (± %) · jurisprudence : environ 1",p.tol)}${f("p-seuil","Seuil de prélèvement (%) · 1/20 = 5",p.seuil)}${f("p-c1","Valeur classe 1, plateau (pts/case)",p.c1)}${f("p-c2","Valeur classe 2, bas (pts/case)",p.c2)}<div class="row"><button class="btn primary" data-m="psave">Enregistrer</button><button class="btn" data-m="close">Annuler</button></div>`);return "keep";},
+  psave:()=>{const g=Object.assign({},mGame());const gv=id=>parseFloat(String($(id).value).replace(",","."));const np=Object.assign({},g.params);for(const [k,id] of [["tol","p-tol"],["seuil","p-seuil"],["c1","p-c1"],["c2","p-c2"]]){const v=gv(id);if(isFinite(v)&&v>=0)np[k]=v;}g.params=np;MS.params=np;mSave();closeModal();mWrite(g);}
+};
+function masterEvents(){
+  document.addEventListener("click",ev=>{if(MODE!=="master")return;const el=ev.target.closest("[data-m]");if(!el||el.disabled||el.type==="checkbox")return;const f=MA[el.dataset.m];if(!f)return;const r=f(el);if(r==="keep")return;if(r==="live"){mLive();return;}renderMaster();});
+  document.addEventListener("change",ev=>{if(MODE!=="master")return;const el=ev.target;if(el.type==="checkbox"&&el.dataset.m&&MA[el.dataset.m]){MA[el.dataset.m](el);renderMaster();}});
+  document.addEventListener("pointerover",ev=>{if(MODE!=="master")return;const c=ev.target.closest&&ev.target.closest("#board .cell");if(!c||flashT)return;const g=mGame();const m=g?g.m:0;const V=g&&!g.ended?mCurrentView():{T:null,after:false};$("hoverinfo").textContent=hoverText(MG,m,V.T,+c.dataset.i,V.after);});
+  window.addEventListener("resize",()=>{if(MODE==="master")mBoard();});
+}
+let teamRenderT=null;
+function onPeers(ch){
+  if(MODE!=="master")return;const g=mGame(),next={};
+  for(const p of ch.peers){const pr=p.presence||{};if(pr.r!=="p"||!pr.pid||(p.isMe&&p.sameTab))continue;if(g&&pr.gid&&pr.gid!==g.gid)continue;
+    const vs={};if(pr.vs&&typeof pr.vs==="object")for(const k of ["perim","safer","attrib"])if(typeof pr.vs[k]==="string")vs[k]=pr.vs[k];
+    next[String(pr.pid)]={team:String(pr.team||"Équipe").slice(0,40),m:Number.isInteger(pr.m)?pr.m:null,t:Number.isInteger(pr.t)?pr.t:null,perim:typeof pr.perim==="string"?pr.perim:null,attr:typeof pr.attr==="string"?pr.attr:null,sf:typeof pr.sf==="string"?pr.sf:null,vs,inp:pr.inp&&typeof pr.inp==="object"?pr.inp:{}};}
+  if(selPid&&!next[selPid])selPid=null;teams=next;
+  clearTimeout(teamRenderT);teamRenderT=setTimeout(mLive,200);
+}
+
+/* =========================================================
+   ACCUEIL ET DÉMARRAGE
+   ========================================================= */
+function renderLanding(){
+  $("app").innerHTML=`<header class="top"><div class="brand"><h1>Le jeu de l’aménagement foncier</h1><p>AFAF · d’après la zone d’étude du mémoire · 1 case = 10 ha</p></div><div class="who"><button class="btn small" data-l="rules">Règles du jeu</button></div></header>
+  <div class="landing"><div class="card"><div class="eyebrow">Participants</div><h2>Plateau d’équipe</h2><p>Rejoignez la partie avec le nom de votre équipe. La carte apparaît dès que le maître du jeu l’a validée.</p><a class="btn primary big" href="#joueur" style="text-align:center;text-decoration:none">Ouvrir mon plateau</a></div>
+  <div class="card"><div class="eyebrow">Organisateur</div><h2>Écran du maître du jeu</h2><p>Choisir la carte, faire avancer les manches et les tours, valider les propositions, suivre et aider les équipes, annoncer la fin du jeu.</p><a class="btn big" href="#maitre" style="text-align:center;text-decoration:none">Ouvrir l’écran maître</a>${NET.ready&&!NET.canEdit?`<p class="toolnote">Réservé au propriétaire de la page et à ses éditeurs.</p>`:""}</div></div>`;
+}
+function route(){
+  const h=(location.hash||"").replace("#","");MODE=h==="maitre"?"master":h==="joueur"?"player":"landing";closeModal();
+  if(MODE==="player"){pLoad();renderPlayer();pPresence();}
+  else if(MODE==="master"){mLoad();renderMaster();if(NET.room)NET.room.presence({r:"m"}).catch(()=>{});}
+  else renderLanding();
+}
+function onGame(doc){
+  const nd=doc&&doc.v===6?doc:null;
+  if(nd&&GAME&&nd.gid===GAME.gid&&(nd.rev||0)<(GAME.rev||0))return;
+  GAME=nd;
+  if(MODE==="player"){if(GAME&&GAME.validated&&PS.offline)PS.offline=null;pEnsureG();checkNewAwards();store(PKEY,PS);renderPlayer();pPresence();}
+  else if(MODE==="master"){if(!$("modal").hidden&&!$("dialog").querySelector("#refuseText,#hintText,#alertText"))closeModal();renderMaster();}
+}
+function rerender(){if(MODE==="player")renderPlayer();else if(MODE==="master")renderMaster();else renderLanding();}
+async function connect(){
+  const cl=window.claude,timeout=new Promise(r=>setTimeout(()=>r(null),10000));
+  const use=n=>cl&&cl.use?Promise.race([cl.use(n).catch(()=>null),timeout]):Promise.resolve(null);
+  const [db,room,user]=await Promise.all([use("db"),use("room"),use("user")]);
+  NET.db=db;NET.room=room;NET.user=user;
+  try{NET.canEdit=user?!!(await user.canEdit()):true;}catch(e){NET.canEdit=true;}
+  NET.ready=true;
+  if(db){
+    let got=false;const timer=setTimeout(()=>{if(!got){NET.db=null;rerender();}},12000);
+    try{db.doc("afaf/partie").onSnapshot(s=>{got=true;clearTimeout(timer);onGame(s.exists?s.data():null);},()=>{clearTimeout(timer);NET.db=null;rerender();});}catch(e){NET.db=null;}
+  }
+  if(room){
+    try{room.onPeers(onPeers,()=>{});room.on("aide",onAssist,()=>{});
+      room.on("etat",msg=>{const d=msg.data;if(MODE==="player"&&NET.db&&GAME&&d&&d.gid===GAME.gid&&(d.rev||0)>(GAME.rev||0)){NET.db.doc("afaf/partie").get().then(s=>{if(s.exists)onGame(s.data());}).catch(()=>{});}},()=>{});
+    }catch(e){NET.room=null;}
+  }
+  rerender();
+  if(MODE==="player")pPresence();
+  if(MODE==="master"&&room)room.presence({r:"m"}).catch(()=>{});
+}
+$("modal").addEventListener("click",ev=>{if(ev.target===$("modal")||ev.target.closest("[data-close]"))closeModal();});
+document.addEventListener("click",ev=>{const el=ev.target.closest&&ev.target.closest("[data-l]");if(el&&el.dataset.l==="rules")openRules();});
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("modal").hidden)closeModal();});
+playerEvents();masterEvents();
+window.addEventListener("hashchange",route);
+route();connect();
+window.__AFAF={generateMap,makeG,compute,autoSolve,defaultPerim,cleanPerim,farmArr,islandStats,tourScore,sideOf};
+})();
+</script>
+</body>
+</html>
